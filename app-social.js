@@ -225,6 +225,26 @@ function slideBack() {
 // ══════════════════════════════════════════
 // PROFILE
 // ══════════════════════════════════════════
+
+/** Verification badge: admin KYC + active until date (30-day paid window) */
+function isProfileVerified(user) {
+  if (!user) return false;
+  if (!user.is_verified) return false;
+  if (!user.verified_until) return false;
+  try {
+    return new Date(user.verified_until).getTime() > Date.now();
+  } catch (e) {
+    return false;
+  }
+}
+
+function verifiedBadgeHtml(user, size) {
+  if (!isProfileVerified(user)) return '';
+  const s = size || 15;
+  // Shield badge (same asset as feed posts)
+  return '<svg xmlns="http://www.w3.org/2000/svg" class="verif prf-verified" title="Verified" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" style="flex-shrink:0;vertical-align:middle;margin-left:3px"><path d="M12 2L3 7v5c0 5 4 9 9 10 5-1 9-5 9-10V7z" fill="#6C47FF"/><polyline points="8,12 11,15 16,9" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
 async function loadMyProfile() {
   if (!currentUser) return;
   const { data } = await supabase.from('users').select('*').eq('id', currentUser.id).maybeSingle();
@@ -235,7 +255,8 @@ async function loadMyProfile() {
     const fallback = {
       id: currentUser.id,
       username: '@user_' + currentUser.id.slice(0,6),
-      bio: '', location: '', avatar: '', cover: '', followers: 0, following: 0
+      bio: '', location: '', avatar: '', cover: '', followers: 0, following: 0,
+      is_verified: false, verified_until: null
     };
     await supabase.from('users').insert(fallback);
     currentProfile = fallback;
@@ -262,30 +283,15 @@ function updateNavAvatar() {
 // PROFILE — Original MistyNote DNA, elevated
 // ══════════════════════════════════════════
 function injectProfileStyles() {
-  // v2: cover camera uses dark glass + bottom vignette (visible on light/empty covers)
-  const existing = document.getElementById('prf-styles');
-  if (existing) {
-    if (existing.dataset.v === '2') return;
-    existing.remove(); // replace outdated styles from previous session
-  }
+  if (document.getElementById('prf-styles')) return;
   const s = document.createElement('style');
   s.id = 'prf-styles';
-  s.dataset.v = '2';
   s.textContent = `
     .prf-wrap { display:flex; flex-direction:column; padding-bottom:120px; }
     /* ── COVER ── */
-    .prf-cover { position:relative; width:100%; height:190px; overflow:hidden; flex-shrink:0; background:#1a1228; }
+    .prf-cover { position:relative; width:100%; height:190px; overflow:hidden; flex-shrink:0; }
     .prf-cover-img { width:100%; height:100%; object-fit:cover; display:block; }
     .prf-cover-gradient { width:100%; height:100%; background:linear-gradient(135deg,#6C47FF 0%,#a855f7 50%,#ff3b5c 100%); }
-    /* Soft bottom vignette so the camera control is never on pure white */
-    .prf-cover::after {
-      content:'';
-      position:absolute; left:0; right:0; bottom:0;
-      height:80px;
-      background:linear-gradient(to top, rgba(0,0,0,0.42), transparent);
-      pointer-events:none;
-      z-index:3;
-    }
     /* ── TOP BAR OVER COVER ── */
     .prf-cover-bar {
       position:absolute; top:0; left:0; right:0;
@@ -307,37 +313,37 @@ function injectProfileStyles() {
       cursor:pointer; border:none; transition:background .15s;
     }
     .prf-cover-action-btn:active { background:rgba(0,0,0,.55); }
-    /* Cover camera — dark frosted glass so it stays visible on light OR dark covers */
+    /* Cover camera — bottom center, soft glass */
     .prf-cover-edit {
       position:absolute;
       left:50%;
       bottom:16px;
       transform:translateX(-50%);
       z-index:6;
-      width:40px;
-      height:40px;
+      width:36px;
+      height:36px;
       border-radius:50%;
-      border:1.5px solid rgba(255,255,255,0.45);
-      background:rgba(0,0,0,0.48);
+      border:1px solid rgba(255,255,255,0.35);
+      background:rgba(255,255,255,0.18);
       backdrop-filter:blur(12px);
       -webkit-backdrop-filter:blur(12px);
       display:flex;
       align-items:center;
       justify-content:center;
       cursor:pointer;
-      box-shadow:0 2px 12px rgba(0,0,0,0.28);
-      opacity:0.96;
+      box-shadow:none;
+      opacity:0.85;
       transition:transform .15s, background .15s, opacity .15s;
       padding:0;
       -webkit-tap-highlight-color:transparent;
     }
     .prf-cover-edit svg {
-      opacity:1;
+      opacity:0.92;
       pointer-events:none;
     }
     .prf-cover-edit:active {
       transform:translateX(-50%) scale(0.94);
-      background:rgba(0,0,0,0.62);
+      background:rgba(255,255,255,0.28);
       opacity:1;
     }
     .prf-cover-edit.is-uploading {
@@ -529,22 +535,22 @@ async function renderMyProfile() {
   const [postsRes, likedRes, savedRes] = await Promise.all([
     supabase.from('posts')
       .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
-               user:users(id,username,avatar,location),
-               reposted_post:reposted_post_id(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,user:users(id,username,avatar,location))`)
+               user:users(id,username,avatar,location,is_verified,verified_until),
+               reposted_post:reposted_post_id(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .eq('user_id', currentUser.id)
       .order('created_at', { ascending: false })
       .limit(60),
     supabase.from('likes')
       .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,
-               user:users(id,username,avatar),
+               user:users(id,username,avatar,is_verified,verified_until),
                comments(count))`)
       .eq('user_id', currentUser.id)
       .order('created_at', { ascending: false })
       .limit(60),
     supabase.from('saved_posts')
       .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
-               user:users(id,username,avatar),
-               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar)))`)
+               user:users(id,username,avatar,is_verified,verified_until),
+               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)))`)
       .eq('user_id', currentUser.id)
       .order('created_at', { ascending: false })
       .limit(60)
@@ -599,7 +605,7 @@ async function renderMyProfile() {
       <div class="prf-identity">
         <div class="prf-name-row">
           <h1 class="prf-name">${escHtml(profile.username || 'User')}</h1>
-          ${profile.is_verified ? `<span class="prf-verified"><svg width="18" height="18" viewBox="0 0 24 24" fill="#6C47FF"><path d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg></span>` : ''}
+          ${verifiedBadgeHtml(profile)}
         </div>
         ${profile.bio ? `<p class="prf-bio">${escHtml(profile.bio)}</p>` : ''}
         ${profile.location ? `<p class="prf-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="vertical-align:-1px;margin-right:3px"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/></svg>${escHtml(profile.location)}</p>` : ''}
@@ -958,7 +964,7 @@ async function renderPrfSaved(containerId) {
   if (!c) return;
   if (!currentUser) { c.innerHTML = '<div class="prf-empty"><p>Sign in to see saved posts</p></div>'; return; }
   const { data, error } = await supabase.from('saved_posts')
-    .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,user:users(id,username,avatar),reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar)))`)
+    .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,user:users(id,username,avatar,is_verified,verified_until),reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)))`)
     .eq('user_id', currentUser.id)
     .order('created_at', { ascending: false })
     .limit(60);
@@ -1010,8 +1016,8 @@ async function showUserProfile(userId, tapEl) {
     pushRoute('/profile/' + profile.username);
     const { data: posts } = await supabase.from('posts')
       .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
-               user:users(id,username,avatar,location),
-               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location))`)
+               user:users(id,username,avatar,location,is_verified,verified_until),
+               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(60);
@@ -1048,7 +1054,7 @@ async function showUserProfile(userId, tapEl) {
         <div class="prf-identity" style="padding-top:8px">
           <div class="prf-name-row">
             <h1 class="prf-name">${escHtml(profile.username || 'User')}</h1>
-            ${profile.is_verified ? `<span class="prf-verified"><svg width="18" height="18" viewBox="0 0 24 24" fill="#6C47FF"><path d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg></span>` : ''}
+            ${verifiedBadgeHtml(profile)}
           </div>
           ${profile.bio ? `<p class="prf-bio">${escHtml(profile.bio)}</p>` : ''}
           ${profile.location ? `<p class="prf-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="vertical-align:-1px;margin-right:3px"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/></svg>${escHtml(profile.location)}</p>` : ''}
@@ -1347,8 +1353,8 @@ async function loadFollowingFeed(list, PER_PAGE) {
     const { data: posts, error } = await supabase
       .from('posts')
       .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
-               user:users(id,username,avatar),
-               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar)),
+               user:users(id,username,avatar,is_verified,verified_until),
+               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),
                comments(count)`)
       .in('user_id', followingIds)
       .neq('user_id', currentUser.id)
@@ -1370,8 +1376,8 @@ async function loadFollowingFeed(list, PER_PAGE) {
 async function loadExploreFeed(list, PER_PAGE) {
   try {
     const SELECT = `id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
-      user:users(id,username,avatar,location),
-      reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar)),
+      user:users(id,username,avatar,location,is_verified,verified_until),
+      reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),
       comments(count)`;
     // ── Time windows ────────────────────────────────────────
     const NOW               = new Date();
@@ -1809,8 +1815,7 @@ function createFeedPost(p, isProfilePage = false, viewingUserId = null) {
       </a>
       <div class="post-meta">
         <a class="post-author-link" onclick="${(isProfilePage && (isOwnPost || isViewingUser)) ? 'selfTap(this)' : isOwnPost ? 'navTo(\'profile\')' : `showUserProfile('${p.user_id}',this)`};event.stopPropagation()">
-          <span class="jerry">${escHtml(user.username)}</span>
-          <svg xmlns="http://www.w3.org/2000/svg" class="verif" viewBox="0 0 24 24" width="15" height="15"><path d="M12 2L3 7v5c0 5 4 9 9 10 5-1 9-5 9-10V7z" fill="#6C47FF"/><polyline points="8,12 11,15 16,9" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="jerry">${escHtml(user.username)}</span>${verifiedBadgeHtml(user, 15)}
         </a>
         <span class="time">${timeSince(p.created_at)}</span>
       </div>
@@ -3084,7 +3089,7 @@ async function _cHandleFile(file) {
 async function _cLoadQuote(postId) {
   try {
     const { data } = await supabase.from('posts')
-      .select('id,content,user:users(id,username)')
+      .select('id,content,user:users(id,username,is_verified,verified_until)')
       .eq('id', postId).single();
     if (!data) return;
     const wrap = document.getElementById('mnc-quote-wrap');
@@ -3273,8 +3278,8 @@ async function _cSubmit() {
         reposted_post_id: _c.repostId || null,
       })
       .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
-               user:users(id,username,avatar,location),
-               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location))`)
+               user:users(id,username,avatar,location,is_verified,verified_until),
+               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .single();
     if (postErr) {
       console.error('[upload] DB insert failed:', postErr);
@@ -3718,8 +3723,8 @@ async function openDetail(postId, scrollToComments = false) {
     const { data: p, error } = await supabase
       .from('posts')
       .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
-               user:users(id,username,avatar,location),
-               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location))`)
+               user:users(id,username,avatar,location,is_verified,verified_until),
+               reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .eq('id', postId)
       .single();
     if (error || !p) {
@@ -3811,8 +3816,8 @@ async function openDetail(postId, scrollToComments = false) {
         <div class="dp-author">
           ${getDpAvatarRing(p.user_id, user.avatar||'', isOwn)}
           <div class="dp-author-info">
-            <div class="dp-name">
-              <span onclick="${isOwn ? 'selfTap(this)' : `showUserProfile('${p.user_id}',this)`}">${escHtml(user.username)}</span>
+            <div class="dp-name" style="display:flex;align-items:center;gap:2px;flex-wrap:wrap">
+              <span onclick="${isOwn ? 'selfTap(this)' : `showUserProfile('${p.user_id}',this)`}">${escHtml(user.username)}</span>${verifiedBadgeHtml(user, 16)}
             </div>
             ${user.location ? `<div class="dp-location"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>${escHtml(user.location)}</div>` : ''}
           </div>
@@ -4185,7 +4190,7 @@ async function loadComments(postId) {
     <div class="comments-list" id="comments-list"></div>`;
   const { data: comments } = await supabase
     .from('comments')
-    .select(`id,content,created_at,like_count,parent_id,user_id,user:users(id,username,avatar)`)
+    .select(`id,content,created_at,like_count,parent_id,user_id,user:users(id,username,avatar,is_verified,verified_until)`)
     .eq('post_id', postId)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
@@ -4412,7 +4417,7 @@ async function submitReplyInline(parentCommentId, postId, btn) {
 async function submitComment(postId, parentId, content) {
   const { data, error } = await supabase.from('comments').insert({
     post_id: postId, user_id: currentUser.id, parent_id: parentId || null, content
-  }).select(`id,content,created_at,like_count,parent_id,user_id,user:users(id,username,avatar)`).single();
+  }).select(`id,content,created_at,like_count,parent_id,user_id,user:users(id,username,avatar,is_verified,verified_until)`).single();
   if (!error) {
     await supabase.rpc('increment_post_comment_count', { pid: postId, delta: 1 });
     updateCommentCountDelta(1);
@@ -4529,7 +4534,7 @@ async function expandReplies(parentId, likedSet, postId) {
   block.innerHTML = '<div class="loading-pulse" style="height:60px;margin:8px 0"></div>';
   const { data } = await supabase
     .from('comments')
-    .select(`id,content,created_at,like_count,parent_id,user_id,user:users(id,username,avatar)`)
+    .select(`id,content,created_at,like_count,parent_id,user_id,user:users(id,username,avatar,is_verified,verified_until)`)
     .eq('parent_id', parentId)
     .order('created_at', { ascending: true })
     .limit(20);
