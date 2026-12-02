@@ -201,36 +201,7 @@ async function snapshotFile(file) {
   }
 }
 
-(function blockDesktop() {
-  function isDesktopClient() {
-    // Wide screen + mouse/trackpad = laptop/desktop
-    const wide = window.matchMedia('(min-width: 900px)').matches;
-    const fine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    // Optional: classic desktop UA hint
-    const ua = navigator.userAgent || '';
-    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-    return wide && fine && !mobileUA;
-  }
 
-  function apply() {
-    const gate = document.getElementById('desktop-gate');
-    if (!gate) return;
-    if (isDesktopClient()) {
-      document.body.classList.add('desktop-blocked');
-      gate.classList.add('show');
-      gate.setAttribute('aria-hidden', 'false');
-      const urlEl = document.getElementById('dg-url');
-      if (urlEl) urlEl.textContent = window.location.href;
-    } else {
-      document.body.classList.remove('desktop-blocked');
-      gate.classList.remove('show');
-      gate.setAttribute('aria-hidden', 'true');
-    }
-  }
-
-  apply();
-  window.addEventListener('resize', apply);
-})();
 
 // ── CONTENT PROTECTION ─────────────────────────────────────
 
@@ -1141,6 +1112,10 @@ async function submitUsernamePicker() {
 
       display_name: fullName,
 
+      is_verified: false,
+
+      verified_until: null,
+
     });
 
     hideUsernamePicker();
@@ -1701,7 +1676,8 @@ async function obSaveUsername() {
 
       avatar: googleAvatar,
 
-      bio: '', location: '', cover: '', followers: 0, following: 0
+      bio: '', location: '', cover: '', followers: 0, following: 0,
+      is_verified: false, verified_until: null
 
     });
 
@@ -2601,7 +2577,8 @@ async function handleAuth() {
 
           bio: '', location: '', avatar: '', cover: '',
 
-          followers: 0, following: 0
+          followers: 0, following: 0,
+          is_verified: false, verified_until: null
 
         });
 
@@ -2701,4 +2678,81 @@ async function handleLogout() {
 
   ]);
 
+}
+
+/* ═══════════════════════════════════════════
+   KYC + VERIFICATION (user side)
+   Upload ID → R2 → submit_kyc_document RPC
+   Pay 1 MP → pay_verification_monthly RPC
+═══════════════════════════════════════════ */
+async function uploadAndSubmitKyc(file) {
+  if (!currentUser) throw new Error('Sign in first');
+  if (!file) throw new Error('No file');
+  if (typeof uploadToR2 !== 'function' && typeof uploadImageToR2 !== 'function') {
+    throw new Error('Upload not ready');
+  }
+  let blob = file;
+  try {
+    if (typeof snapshotFile === 'function') {
+      const snap = await snapshotFile(file);
+      if (snap?.blob) blob = snap.blob;
+    }
+  } catch (e) {}
+  const name = currentUser.id + '-kyc-' + Date.now() + '.jpg';
+  let url;
+  if (typeof uploadImageToR2 === 'function') {
+    try {
+      url = await uploadImageToR2(blob, 'kyc', name);
+    } catch (e) {
+      url = await uploadToR2(blob, 'kyc', name);
+    }
+  } else {
+    url = await uploadToR2(blob, 'kyc', name);
+  }
+  // Fallback folders if worker blocks kyc
+  if (!url) throw new Error('Upload failed');
+  const { data, error } = await supabase.rpc('submit_kyc_document', {
+    p_document_url: url,
+  });
+  if (error) throw error;
+  if (typeof currentProfile !== 'undefined' && currentProfile) {
+    currentProfile.kyc_status = 'pending';
+    currentProfile.kyc_document_url = url;
+  }
+  return data;
+}
+
+async function payVerificationMonthly() {
+  if (!currentUser) throw new Error('Sign in first');
+  const { data, error } = await supabase.rpc('pay_verification_monthly');
+  if (error) throw error;
+  if (typeof currentProfile !== 'undefined' && currentProfile && data) {
+    currentProfile.verification_mp_paid = true;
+    currentProfile.verification_mp_paid_at = data.verification_mp_paid_at || new Date().toISOString();
+  }
+  return data;
+}
+
+/** Simple picker + submit for KYC (call from settings later) */
+function startKycUpload() {
+  if (!currentUser) { showToast('Sign in first'); return; }
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*,application/pdf';
+  input.style.display = 'none';
+  document.body.appendChild(input);
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    try {
+      showToast('Uploading ID…');
+      await uploadAndSubmitKyc(file);
+      showToast('ID submitted — awaiting review');
+    } catch (err) {
+      console.warn('[kyc]', err);
+      showToast(err.message || 'KYC failed');
+    }
+  };
+  input.click();
 }
