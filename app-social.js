@@ -605,7 +605,7 @@ async function renderMyProfile() {
       <div class="prf-identity">
         <div class="prf-name-row">
           <h1 class="prf-name">${escHtml(profile.username || 'User')}</h1>
-          ${verifiedBadgeHtml(profile)}
+          ${verifiedBadgeHtml(profile, 20)}
         </div>
         ${profile.bio ? `<p class="prf-bio">${escHtml(profile.bio)}</p>` : ''}
         ${profile.location ? `<p class="prf-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="vertical-align:-1px;margin-right:3px"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/></svg>${escHtml(profile.location)}</p>` : ''}
@@ -1054,7 +1054,7 @@ async function showUserProfile(userId, tapEl) {
         <div class="prf-identity" style="padding-top:8px">
           <div class="prf-name-row">
             <h1 class="prf-name">${escHtml(profile.username || 'User')}</h1>
-            ${verifiedBadgeHtml(profile)}
+            ${verifiedBadgeHtml(profile, 20)}
           </div>
           ${profile.bio ? `<p class="prf-bio">${escHtml(profile.bio)}</p>` : ''}
           ${profile.location ? `<p class="prf-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="vertical-align:-1px;margin-right:3px"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/></svg>${escHtml(profile.location)}</p>` : ''}
@@ -4272,7 +4272,7 @@ function buildCommentEl(c, parentId, likedSet, postId) {
     </div>
     <div class="comment-body">
       <div class="comment-meta-row">
-        <span class="comment-name" onclick="showUserProfile('${c.user_id}',this)">${escHtml(u.username)}</span>
+        <span class="comment-name" onclick="showUserProfile('${c.user_id}',this)">${escHtml(u.username)}</span>${verifiedBadgeHtml(u, 13)}
         <span class="comment-time">${timeSince(c.created_at)}</span>
       </div>
       ${c.content ? `<p class="comment-text">${linkifyText(commentDisplayText(c.content))}</p>` : ''}
