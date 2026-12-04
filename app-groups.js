@@ -54,6 +54,13 @@
     return NAME_COLORS[h % NAME_COLORS.length];
   }
   function reEsc(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  // does this message @mention me?
+  function mentionsMe(text) {
+    var n = myName();
+    if (!text || !n || n === 'You') return false;
+    return new RegExp('(^|[^A-Za-z0-9_])@' + reEsc(n) + '(?![A-Za-z0-9_])', 'i').test(text);
+  }
+  var groupNames = {};            // convId -> group name (used in notifications)
   function listText(arr) {
     arr = arr.filter(Boolean);
     if (arr.length <= 1) return arr.join('');
@@ -322,6 +329,18 @@
       (lm.data || []).forEach(function (m) { if (!lastByGroup[m.conversation_id]) lastByGroup[m.conversation_id] = m; });
     }
 
+    // which groups have an UNREAD message that @mentions me?
+    var mentionedIn = {};
+    if (gIds.length && myName() !== 'You') {
+      var mq = await supabase.from('messages').select('conversation_id, created_at')
+        .in('conversation_id', gIds).neq('sender_id', uid).is('deleted_at', null)
+        .ilike('content', '%@' + myName() + '%');
+      (mq.data || []).forEach(function (m) {
+        var ra = readMap[m.conversation_id];
+        if (!ra || new Date(m.created_at) > new Date(ra)) mentionedIn[m.conversation_id] = true;
+      });
+    }
+
     list.innerHTML = '';
     if (empty) empty.style.display = 'none';
     if (typeof subscribeToInbox === 'function') subscribeToInbox(convIds);
@@ -343,6 +362,8 @@
       row.dataset.convId = conv.id;
       if (isGroup) row.dataset.group = '1';
       if (unread) row.classList.add('has-unread');
+      var atMe = isGroup && unread && !!mentionedIn[conv.id];
+      if (atMe) row.classList.add('has-mention');
 
       var lastMsgMs = conv.last_message_at ? Date.now() - new Date(conv.last_message_at).getTime() : Infinity;
       var isActive = !isGroup && lastMsgMs < 5 * 60 * 1000;
@@ -351,6 +372,7 @@
       if (isGroup) {
         var users = parts.map(function (p) { return p.user; }).filter(Boolean);
         var gName = conv.name || autoName(parts);
+        groupNames[conv.id] = gName;
         var lastM = lastByGroup[conv.id];
         var prev = lastM ? previewFor(lastM) : (conv.last_message || 'Say hi to the group');
         statusLine = unread ? ('New · ' + (timeStr || 'now')) : esc(prev.slice(0, 46));
@@ -372,6 +394,7 @@
           '<div class="msg-conv-name-row">' + nameHtml + '</div>' +
           '<div class="msg-conv-preview-row">' +
             '<span class="msg-conv-preview' + (unread ? ' unread' : '') + '">' + statusLine + '</span>' +
+            (atMe ? '<div class="grp-at-badge" aria-label="You were mentioned">@</div>' : '') +
             (unread ? '<div class="msg-conv-unread-badge">' + (unread > 9 ? '9+' : unread) + '</div>' : '') +
           '</div>' +
         '</div>' +
@@ -396,6 +419,7 @@
       list.appendChild(row);
     });
 
+    startMentionWatch();
     _recents = recents.slice().sort(function (x, y) { return String(x.username || '').localeCompare(String(y.username || '')); });
     _recentsAt = Date.now();
 
@@ -448,7 +472,61 @@
     var m = r.data && r.data[0];
     var pv = row.querySelector('.msg-conv-preview');
     if (m && pv && !pv.classList.contains('unread')) pv.textContent = previewFor(m).slice(0, 46);
+    if (m && m.sender_id !== myId() && mentionsMe(m.content) && activeChatId !== convId) flagMention(row);
   }
+  function flagMention(row) {
+    if (!row) return;
+    row.classList.add('has-mention');
+    var pr = row.querySelector('.msg-conv-preview-row');
+    if (pr && !pr.querySelector('.grp-at-badge')) {
+      var b = document.createElement('div');
+      b.className = 'grp-at-badge';
+      b.textContent = '@';
+      var ub = pr.querySelector('.msg-conv-unread-badge');
+      if (ub) pr.insertBefore(b, ub); else pr.appendChild(b);
+    }
+  }
+
+  /* ───────────── mention alerts (while you are elsewhere in the app) ───────────── */
+  var _mentionCh = null, _mentionKey = '';
+  async function startMentionWatch() {
+    var uid = myId();
+    if (!uid || GRP_OK === false) return;
+    try {
+      var a = await supabase.from('conversation_participants').select('conversation_id').eq('user_id', uid);
+      var ids = (a.data || []).map(function (r) { return r.conversation_id; });
+      if (!ids.length) return;
+      var g = await supabase.from('conversations').select('id, name, is_group').in('id', ids).eq('is_group', true);
+      if (g.error || !g.data) return;
+      var gids = g.data.map(function (r) { groupNames[r.id] = r.name || 'a group'; return r.id; });
+      if (!gids.length) return;
+      var key = gids.slice().sort().join(',');
+      if (key === _mentionKey && _mentionCh) return;
+      _mentionKey = key;
+      if (_mentionCh) { try { supabase.removeChannel(_mentionCh); } catch (e) {} }
+      _mentionCh = supabase.channel('grp-mentions')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages',
+             filter: 'conversation_id=in.(' + gids.join(',') + ')' }, onMentionInsert)
+        .subscribe();
+    } catch (e) { console.warn('[groups] mention watch', e); }
+  }
+  function onMentionInsert(p) {
+    var m = p && p.new;
+    if (!m || m.sender_id === myId() || m.type === 'system' || !mentionsMe(m.content)) return;
+    var inThatChat = typeof activeChatId !== 'undefined' && activeChatId === m.conversation_id &&
+      document.visibilityState === 'visible';
+    flagMention(document.querySelector('.msg-conv-row[data-conv-id="' + m.conversation_id + '"]'));
+    if (inThatChat) return;                       // you can already see it, with the highlight
+    supabase.from('users').select('username').eq('id', m.sender_id).maybeSingle().then(function (r) {
+      var who = (r && r.data && r.data.username) || 'Someone';
+      toast('@' + who + ' mentioned you in ' + (groupNames[m.conversation_id] || 'a group'));
+      try { if (navigator.vibrate) navigator.vibrate([30, 40, 30]); } catch (e) {}
+    });
+  }
+  (function bootMentionWatch(n) {
+    if (me()) startMentionWatch();
+    else if ((n || 0) < 25) setTimeout(function () { bootMentionWatch((n || 0) + 1); }, 400);
+  })(0);
 
   /* ═══════════════════════════ OPEN / CLOSE ═══════════════════════════ */
   function openGroupChat(convId, conv, members) {
@@ -469,6 +547,12 @@
     hideMention();
     if (other && other._isGroup) {
       grp = { id: convId, conv: other._conv, members: other._members.slice(), channel: null, onChange: null };
+      var hadAt = document.querySelector('.msg-conv-row[data-conv-id="' + convId + '"]');
+      if (hadAt) {
+        hadAt.classList.remove('has-mention');
+        var ab = hadAt.querySelector('.grp-at-badge');
+        if (ab) ab.remove();
+      }
       var r = _origOpenChat.call(this, convId, other);
       afterGroupOpen();
       return r;
@@ -595,6 +679,14 @@
         l.insertAdjacentHTML('afterbegin', avHtml({ id: sid, username: nm, avatar: u.avatar }, 'tiny grp-lbl-av'));
       }
     });
+    // somebody @mentioned ME: tint the bubble and make my name pop
+    if (mentionsMe(msg.content)) {
+      row.classList.add('mentions-me');
+      var mine = myName().toLowerCase();
+      row.querySelectorAll('.mention-link').forEach(function (a) {
+        if (String(a.dataset.username || '').toLowerCase() === mine) a.classList.add('is-me');
+      });
+    }
     return row;
   }
 
@@ -1092,6 +1184,8 @@
       .concat(users.map(function (u) { return { user_id: u.id, role: 'member', user: u }; }));
     if (typeof msgInboxLoaded !== 'undefined') msgInboxLoaded = false;
     _recents = null;
+    groupNames[convId] = name;
+    startMentionWatch();
     return { conv: c.data, members: members };
   }
 
