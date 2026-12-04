@@ -106,7 +106,7 @@ function slideTo(pageId, setupFn) {
     document.getElementById('page-' + id)?.classList.remove('active');
   });
   // Deactivate any currently active slide page so they don't stack visually
-  const slidePages = ['detail','user-profile','settings','wallet','storefront','messages','chat','legal-terms','legal-privacy','my-storefront','shop-orders','my-products','add-product','my-bag','invite','create-storefront','merchant-dashboard','discount-codes','product','cart','checkout'];
+  const slidePages = ['detail','user-profile','settings','verify','wallet','storefront','messages','chat','legal-terms','legal-privacy','my-storefront','shop-orders','my-products','add-product','my-bag','invite','create-storefront','merchant-dashboard','discount-codes','product','cart','checkout'];
   slidePages.forEach(id => {
     if (id !== pageId) document.getElementById('page-' + id)?.classList.remove('active');
   });
