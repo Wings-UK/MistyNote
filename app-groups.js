@@ -543,6 +543,7 @@
 
   var _origOpenChat = window.openChat;
   window.openChat = function (convId, other) {
+    closeAllSheets();
     stopWatch();
     hideMention();
     if (other && other._isGroup) {
@@ -565,6 +566,7 @@
 
   var _origCloseChat = window.closeChat;
   window.closeChat = function () {
+    closeAllSheets();
     stopWatch();
     hideMention();
     grp = null;
@@ -857,6 +859,11 @@
   });
 
   /* ═══════════════════════════ SHEET TOOLKIT ═══════════════════════════ */
+  var openSheets = [];
+  function closeAllSheets() {
+    openSheets.slice().forEach(function (sh) { try { sh.close(); } catch (e) {} });
+    document.querySelectorAll('.grp-dialog-overlay').forEach(function (n) { n.remove(); });
+  }
   function makeSheet(kind) {
     var overlay = document.createElement('div');
     overlay.className = 'grp-overlay';
@@ -867,9 +874,11 @@
     var body = sheet.querySelector('.grp-body');
     var closed = false;
     var api = { overlay: overlay, sheet: sheet, body: body, onClose: null };
+    openSheets.push(api);
     api.close = function () {
       if (closed) return;
       closed = true;
+      openSheets = openSheets.filter(function (x) { return x !== api; });
       overlay.classList.remove('open');
       setTimeout(function () { overlay.remove(); }, 320);
       if (api.onClose) api.onClose();
@@ -1275,9 +1284,13 @@
     var items = [];
     if (!mine) {
       items.push({ html: '<span class="grp-act-label">View profile</span>' + ICON.chev,
-        fn: function () { if (typeof showUserProfile === 'function') showUserProfile(uid); } });
+        fn: function () { closeAllSheets(); if (typeof showUserProfile === 'function') showUserProfile(uid); } });
       items.push({ html: '<span class="grp-act-label">Message ' + esc(m.user.username) + '</span>' + ICON.chev,
-        fn: function () { if (typeof closeChat === 'function') closeChat(); setTimeout(function () { if (typeof openDM === 'function') openDM(uid); }, 380); } });
+        fn: function () {
+          closeAllSheets();
+          if (typeof closeChat === 'function') closeChat();
+          setTimeout(function () { if (typeof openDM === 'function') openDM(uid); }, 380);
+        } });
     }
     if (admin && !mine) {
       items.push({ html: '<span class="grp-act-label">' + (m.role === 'admin' ? 'Remove as admin' : 'Make group admin') + '</span>' + ICON.chev,
@@ -1386,6 +1399,7 @@
       var r = await supabase.from('conversation_participants').delete().eq('conversation_id', convId).eq('user_id', uid);
       if (r.error) throw r.error;
       toast('You left the group');
+      closeAllSheets();
       _recents = null;
       if (typeof closeChat === 'function') closeChat();
     } catch (e) { console.warn('[groups] leave', e); toast('Could not leave the group'); }
