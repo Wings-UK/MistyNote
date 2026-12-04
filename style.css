@@ -11445,11 +11445,7 @@ body.desktop-blocked #username-picker {
   font-weight: 700;
   text-decoration: none !important;
 }
-.chat-msg-row .mention-link.is-me {
-  background: var(--accent);
-  color: #fff !important;
-  box-shadow: 0 2px 8px rgba(108,71,255,.35);
-}
+/* every @mention looks identical: purple text on a soft purple pill (never white-on-purple) */
 /* a message that mentions YOU */
 .chat-msg-row.mentions-me .chat-bubble {
   background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
