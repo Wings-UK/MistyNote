@@ -2680,11 +2680,49 @@ async function handleLogout() {
 
 }
 
+
 /* ═══════════════════════════════════════════
    KYC + VERIFICATION (user side)
    Upload ID → R2 → submit_kyc_document RPC
    Pay 1 MP → pay_verification_monthly RPC
+   Settings UI: openVerificationPage()
 ═══════════════════════════════════════════ */
+
+function isVerificationActive(u) {
+  u = u || (typeof currentProfile !== 'undefined' ? currentProfile : null);
+  if (!u || !u.is_verified || !u.verified_until) return false;
+  try { return new Date(u.verified_until).getTime() > Date.now(); }
+  catch (e) { return false; }
+}
+
+function verificationStatusLabel(u) {
+  u = u || {};
+  if (isVerificationActive(u)) return { text: 'Verified', cls: 'vk-pill-on' };
+  if (u.kyc_status === 'pending') return { text: 'Under review', cls: 'vk-pill-wait' };
+  if (u.kyc_status === 'rejected') return { text: 'Rejected', cls: 'vk-pill-off' };
+  if (u.kyc_status === 'approved' && !isVerificationActive(u)) {
+    if (u.verification_mp_paid) return { text: 'Ready to activate', cls: 'vk-pill-wait' };
+    return { text: 'KYC approved', cls: 'vk-pill-wait' };
+  }
+  return { text: 'Not verified', cls: 'vk-pill-off' };
+}
+
+async function refreshVerificationProfile() {
+  if (!currentUser) return null;
+  try {
+    const { data } = await supabase.from('users').select(
+      'id,username,avatar,is_verified,verified_until,verified_at,kyc_status,kyc_document_url,kyc_submitted_at,kyc_rejection_reason,legal_full_name,verification_mp_paid,verification_mp_paid_at'
+    ).eq('id', currentUser.id).maybeSingle();
+    if (data && typeof currentProfile !== 'undefined') {
+      currentProfile = Object.assign(currentProfile || {}, data);
+    }
+    return data;
+  } catch (e) {
+    console.warn('[verify] refresh', e);
+    return typeof currentProfile !== 'undefined' ? currentProfile : null;
+  }
+}
+
 async function uploadAndSubmitKyc(file) {
   if (!currentUser) throw new Error('Sign in first');
   if (!file) throw new Error('No file');
@@ -2695,21 +2733,22 @@ async function uploadAndSubmitKyc(file) {
   try {
     if (typeof snapshotFile === 'function') {
       const snap = await snapshotFile(file);
-      if (snap?.blob) blob = snap.blob;
+      if (snap && snap.blob) blob = snap.blob;
     }
   } catch (e) {}
   const name = currentUser.id + '-kyc-' + Date.now() + '.jpg';
   let url;
-  if (typeof uploadImageToR2 === 'function') {
-    try {
-      url = await uploadImageToR2(blob, 'kyc', name);
-    } catch (e) {
+  try {
+    if (typeof uploadImageToR2 === 'function') {
+      try { url = await uploadImageToR2(blob, 'kyc', name); }
+      catch (e) { url = await uploadToR2(blob, 'kyc', name); }
+    } else {
       url = await uploadToR2(blob, 'kyc', name);
     }
-  } else {
-    url = await uploadToR2(blob, 'kyc', name);
+  } catch (e1) {
+    // Worker may not allow kyc folder
+    try { url = await uploadToR2(blob, 'posts', name); } catch (e2) { throw e1; }
   }
-  // Fallback folders if worker blocks kyc
   if (!url) throw new Error('Upload failed');
   const { data, error } = await supabase.rpc('submit_kyc_document', {
     p_document_url: url,
@@ -2718,6 +2757,7 @@ async function uploadAndSubmitKyc(file) {
   if (typeof currentProfile !== 'undefined' && currentProfile) {
     currentProfile.kyc_status = 'pending';
     currentProfile.kyc_document_url = url;
+    currentProfile.kyc_submitted_at = new Date().toISOString();
   }
   return data;
 }
@@ -2727,32 +2767,320 @@ async function payVerificationMonthly() {
   const { data, error } = await supabase.rpc('pay_verification_monthly');
   if (error) throw error;
   if (typeof currentProfile !== 'undefined' && currentProfile && data) {
-    currentProfile.verification_mp_paid = true;
-    currentProfile.verification_mp_paid_at = data.verification_mp_paid_at || new Date().toISOString();
+    Object.assign(currentProfile, {
+      verification_mp_paid: true,
+      verification_mp_paid_at: data.verification_mp_paid_at || new Date().toISOString(),
+      is_verified: data.is_verified != null ? data.is_verified : currentProfile.is_verified,
+      verified_until: data.verified_until != null ? data.verified_until : currentProfile.verified_until,
+    });
   }
   return data;
 }
 
-/** Simple picker + submit for KYC (call from settings later) */
-function startKycUpload() {
+function startKycUpload(onDone) {
   if (!currentUser) { showToast('Sign in first'); return; }
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = 'image/*,application/pdf';
-  input.style.display = 'none';
+  input.accept = 'image/*,image/jpeg,image/png,image/webp,image/heic';
+  input.style.cssText = 'position:fixed;left:0;top:0;opacity:0.01;width:1px;height:1px;';
   document.body.appendChild(input);
-  input.onchange = async () => {
+  input.onchange = async function() {
     const file = input.files && input.files[0];
-    input.remove();
+    setTimeout(function() { try { input.remove(); } catch (e) {} }, 500);
     if (!file) return;
     try {
       showToast('Uploading ID…');
+      const btn = document.getElementById('vk-upload-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; }
       await uploadAndSubmitKyc(file);
       showToast('ID submitted — awaiting review');
+      await refreshVerificationProfile();
+      renderVerificationPage();
+      if (typeof onDone === 'function') onDone();
     } catch (err) {
       console.warn('[kyc]', err);
       showToast(err.message || 'KYC failed');
+      const btn = document.getElementById('vk-upload-btn');
+      if (btn) { btn.disabled = false; btn.textContent = 'Upload government ID'; }
     }
   };
-  input.click();
+  try { input.click(); } catch (e) { showToast('Could not open gallery'); }
 }
+
+async function handlePayVerification() {
+  const btn = document.getElementById('vk-pay-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Processing…'; }
+  try {
+    await payVerificationMonthly();
+    showToast('1 MP paid');
+    await refreshVerificationProfile();
+    renderVerificationPage();
+  } catch (err) {
+    console.warn('[verify-pay]', err);
+    showToast(err.message || 'Payment failed');
+    if (btn) { btn.disabled = false; btn.textContent = 'Pay 1 MP'; }
+  }
+}
+
+function ensureVerificationPage() {
+  let page = document.getElementById('page-verify');
+  if (page) return page;
+  page = document.createElement('section');
+  page.id = 'page-verify';
+  page.className = 'page slide-page';
+  page.innerHTML =
+    '<header class="page-header">' +
+      '<button class="back-btn" type="button" onclick="slideBack()">' +
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '</button>' +
+      '<h1 class="page-title">Verification</h1>' +
+    '</header>' +
+    '<div class="vk-body" id="verify-body"><div class="loading-pulse" style="height:200px;margin:16px;border-radius:14px"></div></div>';
+  const app = document.getElementById('app') || document.body;
+  app.appendChild(page);
+  // register in slide stack if needed
+  if (typeof slidePages !== 'undefined' && Array.isArray(slidePages) && slidePages.indexOf('verify') < 0) {
+    slidePages.push('verify');
+  }
+  return page;
+}
+
+function injectVerificationStyles() {
+  if (document.getElementById('vk-styles')) return;
+  const s = document.createElement('style');
+  s.id = 'vk-styles';
+  s.textContent = `
+  .vk-body { padding: 12px 16px calc(28px + env(safe-area-inset-bottom,0px)); max-width: 520px; margin: 0 auto; }
+  .vk-hero {
+    background: linear-gradient(145deg, rgba(108,71,255,0.12), rgba(255,16,128,0.08));
+    border: 1px solid rgba(108,71,255,0.18);
+    border-radius: 18px; padding: 18px 16px; margin-bottom: 14px;
+  }
+  .vk-hero-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .vk-title { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: var(--text,#111); margin: 0 0 6px; }
+  .vk-sub { font-size: 13px; line-height: 1.45; color: var(--text2,#666); margin: 0; }
+  .vk-pill {
+    flex-shrink:0; font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px;
+    letter-spacing: 0.02em;
+  }
+  .vk-pill-on { background: rgba(0,196,140,0.14); color: #059669; }
+  .vk-pill-wait { background: rgba(108,71,255,0.12); color: #6C47FF; }
+  .vk-pill-off { background: rgba(0,0,0,0.06); color: #888; }
+  [data-theme="dark"] .vk-pill-off { background: rgba(255,255,255,0.08); color: #aaa; }
+  .vk-steps { display:flex; flex-direction:column; gap:10px; margin: 16px 0 8px; }
+  .vk-step {
+    display:flex; gap:12px; align-items:flex-start;
+    background: var(--surface,#fff); border: 1px solid var(--border,#eee);
+    border-radius: 14px; padding: 14px;
+  }
+  .vk-step-num {
+    width: 28px; height: 28px; border-radius: 50%; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size: 12px; font-weight: 800; background: rgba(108,71,255,0.12); color: #6C47FF;
+  }
+  .vk-step.done .vk-step-num { background: rgba(0,196,140,0.15); color: #059669; }
+  .vk-step-title { font-size: 14px; font-weight: 700; color: var(--text,#111); margin: 0 0 3px; }
+  .vk-step-desc { font-size: 12px; color: var(--text3,#888); line-height: 1.4; margin: 0; }
+  .vk-card {
+    background: var(--surface,#fff); border: 1px solid var(--border,#eee);
+    border-radius: 16px; padding: 16px; margin-bottom: 12px;
+  }
+  .vk-card-label { font-size: 11px; font-weight: 700; color: var(--text3,#888); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px; }
+  .vk-meta { font-size: 13px; color: var(--text2,#555); line-height: 1.5; }
+  .vk-meta b { color: var(--text,#111); font-weight: 700; }
+  .vk-btn {
+    width: 100%; height: 48px; border: none; border-radius: 14px;
+    font-size: 15px; font-weight: 800; font-family: inherit; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    margin-top: 10px;
+  }
+  .vk-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .vk-btn-primary { background: var(--accent,#6C47FF); color: #fff; }
+  .vk-btn-soft { background: rgba(108,71,255,0.1); color: #6C47FF; }
+  .vk-btn-ghost { background: transparent; color: var(--text2,#666); border: 1px solid var(--border,#e5e5e5); }
+  .vk-note { font-size: 12px; color: var(--text3,#888); line-height: 1.45; margin-top: 10px; }
+  .vk-reject { background: rgba(255,59,92,0.08); border: 1px solid rgba(255,59,92,0.2); border-radius: 12px; padding: 12px; font-size: 13px; color: #c81e4a; margin-bottom: 12px; }
+  .vk-doc-thumb {
+    width: 100%; max-height: 160px; object-fit: contain; border-radius: 12px;
+    background: #0a0a0f; border: 1px solid var(--border,#eee); margin-top: 8px;
+  }
+  .settings-verify-pill {
+    margin-left: auto; margin-right: 6px; font-size: 10px; font-weight: 800;
+    padding: 3px 8px; border-radius: 999px;
+  }
+  `;
+  document.head.appendChild(s);
+}
+
+function renderVerificationPage() {
+  injectVerificationStyles();
+  ensureVerificationPage();
+  const body = document.getElementById('verify-body');
+  if (!body) return;
+  const u = (typeof currentProfile !== 'undefined' && currentProfile) ? currentProfile : {};
+  const st = verificationStatusLabel(u);
+  const active = isVerificationActive(u);
+  const kyc = u.kyc_status || 'none';
+  const paid = !!u.verification_mp_paid;
+  const until = u.verified_until ? new Date(u.verified_until) : null;
+  const untilStr = until && !isNaN(until.getTime())
+    ? until.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
+
+  const step1Done = kyc === 'pending' || kyc === 'approved' || active;
+  const step2Done = kyc === 'approved' || active;
+  const step3Done = active || paid;
+
+  let actions = '';
+  let extra = '';
+
+  if (kyc === 'rejected') {
+    extra += '<div class="vk-reject"><b>Rejected</b>' +
+      (u.kyc_rejection_reason ? ' — ' + String(u.kyc_rejection_reason).replace(/</g,'&lt;') : '') +
+      '<br>Upload a clearer government ID to try again.</div>';
+  }
+
+  if (u.kyc_document_url && (kyc === 'pending' || kyc === 'approved')) {
+    extra += '<div class="vk-card"><div class="vk-card-label">Submitted ID</div>' +
+      '<img class="vk-doc-thumb" src="' + String(u.kyc_document_url).replace(/"/g,'&quot;') + '" alt="ID">' +
+      '</div>';
+  }
+
+  if (active) {
+    actions =
+      '<div class="vk-card">' +
+        '<div class="vk-card-label">Your badge</div>' +
+        '<div class="vk-meta">Verified until <b>' + (untilStr || '—') + '</b>' +
+        (u.legal_full_name ? '<br>Legal name on file matches your ID.' : '') +
+        '</div>' +
+        '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Renew · 1 MP / 30 days</button>' +
+        '<p class="vk-note">Renew before expiry to keep the badge on your profile and posts.</p>' +
+      '</div>';
+  } else if (kyc === 'pending') {
+    actions =
+      '<div class="vk-card">' +
+        '<div class="vk-card-label">Next</div>' +
+        '<div class="vk-meta">We are reviewing your ID. This usually takes a short time.</div>' +
+        (paid
+          ? '<p class="vk-note" style="color:#059669;font-weight:700">1 MP already paid — badge activates when approved.</p>'
+          : '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Pay 1 MP now</button>' +
+            '<p class="vk-note">Paying now means activation is faster once KYC is approved.</p>') +
+      '</div>';
+  } else if (kyc === 'approved') {
+    actions =
+      '<div class="vk-card">' +
+        '<div class="vk-card-label">Almost done</div>' +
+        '<div class="vk-meta">Your ID is approved' +
+        (u.legal_full_name ? ' as <b>' + String(u.legal_full_name).replace(/</g,'&lt;') + '</b>' : '') +
+        '. Pay <b>1 MP</b> for a 30-day verification badge.</div>' +
+        (paid
+          ? '<p class="vk-note" style="color:#059669;font-weight:700">Payment received. An admin will activate your badge shortly — or it activates with your next grant.</p>' +
+            '<p class="vk-note">If the badge is still off, contact support / wait for admin activation.</p>'
+          : '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Pay 1 MP · Get badge</button>') +
+      '</div>';
+  } else {
+    // none or rejected → upload
+    actions =
+      '<div class="vk-card">' +
+        '<div class="vk-card-label">Government ID</div>' +
+        '<div class="vk-meta">Upload a clear photo of your national ID, passport, or driver’s licence. One ID per account. Name on the ID must be unique on MistyNote.</div>' +
+        '<button type="button" class="vk-btn vk-btn-primary" id="vk-upload-btn" onclick="startKycUpload()">Upload government ID</button>' +
+        '<p class="vk-note">Photos only · stored securely · reviewed by MistyNote staff.</p>' +
+      '</div>';
+  }
+
+  // If approved+paid but badge not active, still show upload only if rejected/none
+  if ((kyc === 'none' || !kyc) && !active) {
+    // already have upload in actions
+  }
+
+  body.innerHTML =
+    '<div class="vk-hero">' +
+      '<div class="vk-hero-top">' +
+        '<div>' +
+          '<h2 class="vk-title">Get verified</h2>' +
+          '<p class="vk-sub">Purple shield on your name. Builds trust when you sell, post, and connect.</p>' +
+        '</div>' +
+        '<span class="vk-pill ' + st.cls + '">' + st.text + '</span>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="vk-steps">' +
+      '<div class="vk-step' + (step1Done ? ' done' : '') + '">' +
+        '<div class="vk-step-num">' + (step1Done ? '✓' : '1') + '</div>' +
+        '<div><p class="vk-step-title">Upload ID</p><p class="vk-step-desc">One government ID photo</p></div>' +
+      '</div>' +
+      '<div class="vk-step' + (step2Done ? ' done' : '') + '">' +
+        '<div class="vk-step-num">' + (step2Done ? '✓' : '2') + '</div>' +
+        '<div><p class="vk-step-title">Staff review</p><p class="vk-step-desc">We confirm your details</p></div>' +
+      '</div>' +
+      '<div class="vk-step' + (step3Done || active ? ' done' : '') + '">' +
+        '<div class="vk-step-num">' + (active ? '✓' : '3') + '</div>' +
+        '<div><p class="vk-step-title">Pay 1 MP / month</p><p class="vk-step-desc">Badge stays on for 30 days</p></div>' +
+      '</div>' +
+    '</div>' +
+
+    extra +
+    actions;
+}
+
+async function openVerificationPage() {
+  if (!currentUser) { showToast('Sign in first'); return; }
+  injectVerificationStyles();
+  ensureVerificationPage();
+  if (typeof slideTo === 'function') {
+    slideTo('verify', async function() {
+      await refreshVerificationProfile();
+      renderVerificationPage();
+    });
+  } else {
+    // fallback: show page
+    document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+    const page = document.getElementById('page-verify');
+    if (page) page.classList.add('active');
+    await refreshVerificationProfile();
+    renderVerificationPage();
+  }
+}
+
+/** Add Verification row into Settings if missing */
+function ensureSettingsVerifyRow() {
+  const body = document.querySelector('#page-settings .settings-body');
+  if (!body) return;
+  if (document.getElementById('settings-verify-item')) return;
+  const account = body.querySelector('.settings-section');
+  if (!account) return;
+  const row = document.createElement('div');
+  row.className = 'settings-item';
+  row.id = 'settings-verify-item';
+  row.setAttribute('onclick', 'openVerificationPage()');
+  const st = verificationStatusLabel(typeof currentProfile !== 'undefined' ? currentProfile : {});
+  row.innerHTML =
+    '<div class="settings-item-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+    '<span>Verification</span>' +
+    '<span class="settings-verify-pill ' + st.cls + '">' + st.text + '</span>' +
+    '<svg class="settings-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  // insert after Edit Profile if possible
+  const edit = account.querySelector('[onclick*="openEditProfile"]');
+  if (edit && edit.nextSibling) account.insertBefore(row, edit.nextSibling);
+  else account.appendChild(row);
+}
+
+// Hook settings open if showSettings exists later
+const _origShowSettings = typeof showSettings === 'function' ? showSettings : null;
+function showSettings() {
+  if (typeof slideTo === 'function') slideTo('settings');
+  else if (_origShowSettings) _origShowSettings();
+  setTimeout(function() {
+    try { ensureSettingsVerifyRow(); } catch (e) {}
+    try {
+      const pill = document.querySelector('#settings-verify-item .settings-verify-pill');
+      if (pill) {
+        const st = verificationStatusLabel(typeof currentProfile !== 'undefined' ? currentProfile : {});
+        pill.className = 'settings-verify-pill ' + st.cls;
+        pill.textContent = st.text;
+      }
+    } catch (e) {}
+  }, 50);
+}
+
