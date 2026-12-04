@@ -3435,7 +3435,21 @@
 
     ══════════════════════════════════════════ -->
 
-    <section class="page slide-page no-header-page" id="page-settings">
+    
+    <!-- PAGE: VERIFICATION / KYC -->
+    <section class="page slide-page" id="page-verify">
+      <header class="page-header">
+        <button class="back-btn" type="button" onclick="slideBack()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <h1 class="page-title">Verification</h1>
+      </header>
+      <div class="vk-body" id="verify-body">
+        <div class="loading-pulse" style="height:200px;margin:16px;border-radius:14px"></div>
+      </div>
+    </section>
+
+<section class="page slide-page no-header-page" id="page-settings">
 
       <header class="page-header">
 
@@ -3464,6 +3478,17 @@
             <svg class="settings-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
 
           </div>
+
+          <div class="settings-item" id="settings-verify-item" onclick="openVerificationPage()">
+
+            <div class="settings-item-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+
+            <span>Verification</span>
+
+            <svg class="settings-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+
+          </div>
+
 
           <div class="settings-item" onclick="openWallet()">
 
