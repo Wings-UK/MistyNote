@@ -2009,37 +2009,45 @@ function buildProductBubble(msg, isSent, timeStr) {
 }
 function buildVoiceBubble(msg, isSent, timeStr) {
   const id = String(msg.id || Date.now());
-  const waveId = 'wv-' + id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 14);
+  const waveId = 'wv-' + id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16);
   const dur = Number(msg.media_duration || 0);
-  const durStr = (typeof _voiceFmt === 'function') ? _voiceFmt(dur) : (Math.floor(dur / 60) + ':' + String(dur % 60).padStart(2, '0'));
-  const url = (msg.media_url || '').replace(/"/g, '');
+  const durStr = (typeof _voiceFmt === 'function')
+    ? _voiceFmt(dur)
+    : (Math.floor(dur / 60) + ':' + String(Math.floor(dur % 60)).padStart(2, '0'));
+  const url = String(msg.media_url || '').replace(/"/g, '&quot;');
 
+  // Deterministic waveform heights
   let seed = 11;
   for (let i = 0; i < id.length; i++) seed = (seed * 33 + id.charCodeAt(i)) >>> 0;
   const heights = [];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 28; i++) {
     seed = (seed * 1103515245 + 12345) >>> 0;
-    const envelope = 0.4 + 0.6 * Math.sin((i / 25) * Math.PI);
-    heights.push(Math.max(8, Math.round((10 + (seed % 18)) * envelope)));
+    const envelope = 0.35 + 0.65 * Math.sin((i / 27) * Math.PI);
+    heights.push(Math.max(6, Math.round((8 + (seed % 20)) * envelope)));
   }
   const barsHtml = heights.map(function(h) {
-    return '<i class="vn-bar" style="height:' + h + 'px"></i>';
+    return '<span class="vn-bar" style="height:' + h + 'px"></span>';
   }).join('');
 
-  // Standard chat card (same family as text bubbles) + inner voice row
   const bubble = document.createElement('div');
   bubble.className = 'chat-bubble chat-bubble-voice';
-  if (url) bubble.setAttribute('data-voice-url', url);
-  chatPreloadVoice(url);
+  if (msg.media_url) bubble.setAttribute('data-voice-url', msg.media_url);
+  try { if (typeof chatPreloadVoice === 'function') chatPreloadVoice(msg.media_url); } catch (e) {}
 
   bubble.innerHTML =
     '<div class="vn-player" data-voice-url="' + url + '">' +
-      '<button type="button" class="vn-play" data-src="' + url + '" data-wave="' + waveId + '" data-dur="' + dur + '" onclick="chatPlayVoice(this,\'' + waveId + '\')" aria-label="Play">' +
-        '<svg class="vn-ic-play" viewBox="0 0 24 24" width="40" height="40"><path fill="currentColor" d="M8 5.2v13.6a.9.9 0 001.35.78l10.4-6.8a.9.9 0 000-1.56L9.35 4.42A.9.9 0 008 5.2z"/></svg>' +
-        '<svg class="vn-ic-pause" viewBox="0 0 24 24" width="40" height="40" style="display:none"><rect x="6" y="5" width="4.5" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2" fill="currentColor"/></svg>' +
+      '<button type="button" class="vn-play" data-src="' + url + '" data-wave="' + waveId + '" data-dur="' + dur +
+        '" onclick="event.stopPropagation();chatPlayVoice(this,\'' + waveId + '\')" aria-label="Play">' +
+        '<svg class="vn-ic-play" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">' +
+          '<path fill="currentColor" d="M8 5.2v13.6a.9.9 0 001.35.78l10.4-6.8a.9.9 0 000-1.56L9.35 4.42A.9.9 0 008 5.2z"/>' +
+        '</svg>' +
+        '<svg class="vn-ic-pause" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true" style="display:none">' +
+          '<rect x="6" y="5" width="4.5" height="14" rx="1.2" fill="currentColor"/>' +
+          '<rect x="13.5" y="5" width="4.5" height="14" rx="1.2" fill="currentColor"/>' +
+        '</svg>' +
       '</button>' +
-      '<div class="vn-wave" id="' + waveId + '">' + barsHtml + '</div>' +
-      '<button type="button" class="vn-speed" onclick="event.stopPropagation();voiceCycleSpeed(this)" data-speed="1">1x</button>' +
+      '<div class="vn-wave" id="' + waveId + '" aria-hidden="true">' + barsHtml + '</div>' +
+      '<button type="button" class="vn-speed" onclick="event.stopPropagation();voiceCycleSpeed(this)" data-speed="1">1×</button>' +
       '<span class="vn-time" data-elapsed data-total="' + durStr + '">' + durStr + '</span>' +
     '</div>';
   return bubble;
@@ -2340,6 +2348,7 @@ function applyChatBubbleWidth(row, bubble) {
   if (!row || !bubble) return;
   if (bubble.classList.contains('chat-bubble-emoji')) return; // 50px emoji stays compact
   if (bubble.classList.contains('chat-bubble-photos')) return; // photo cards hug their 100px thumbnails
+  if (bubble.classList.contains('chat-bubble-voice')) return; // voice has fixed min width + full player row
   requestAnimationFrame(function() {
     try {
       const half = Math.floor(window.innerWidth * 0.5);
