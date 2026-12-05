@@ -2460,6 +2460,8 @@ function chatCancelEdit() {
   chatEditTarget = null;
   const bar = document.getElementById('chat-edit-bar');
   if (bar) bar.remove();
+  const inputBar = document.getElementById('chat-input-bar');
+  if (inputBar) inputBar.classList.remove('is-editing');
   const field = document.getElementById('chat-input-field');
   if (field) {
     field.value = '';
@@ -2500,19 +2502,24 @@ function chatStartEdit(msg) {
     bar.id = 'chat-edit-bar';
     bar.className = 'chat-edit-bar';
     bar.innerHTML =
-      '<div class="chat-edit-bar-accent"></div>' +
-      '<div class="chat-edit-bar-body">' +
-        '<div class="chat-edit-bar-name">Edit message</div>' +
-        '<div class="chat-edit-bar-text">' + escHtml((msg.content || '').slice(0, 80)) + '</div>' +
-      '</div>' +
-      '<button type="button" class="chat-edit-bar-close" aria-label="Cancel edit">' +
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>' +
-      '</button>';
+      '<div class="chat-edit-bar-inner">' +
+        '<div class="chat-edit-bar-icon" aria-hidden="true">' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>' +
+        '</div>' +
+        '<div class="chat-edit-bar-body">' +
+          '<div class="chat-edit-bar-name">Editing message</div>' +
+          '<div class="chat-edit-bar-text">' + escHtml((msg.content || '').slice(0, 100)) + '</div>' +
+        '</div>' +
+        '<button type="button" class="chat-edit-bar-close" aria-label="Cancel edit">' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>' +
+        '</button>' +
+      '</div>';
     bar.querySelector('.chat-edit-bar-close').addEventListener('click', function(e) {
       e.stopPropagation();
       chatCancelEdit();
     });
     inputBar.insertBefore(bar, inputBar.firstChild);
+    inputBar.classList.add('is-editing');
   }
 
   const field = document.getElementById('chat-input-field');
@@ -2601,6 +2608,9 @@ async function chatSaveEdit(newText) {
       error = r.error;
     }
     if (error) throw error;
+    if (activeChatId && typeof refreshConversationPreview === 'function') {
+      await refreshConversationPreview(activeChatId);
+    }
   } catch (err) {
     console.warn('[edit]', err);
     showToast(err.message || 'Could not edit');
