@@ -3806,14 +3806,30 @@ async function voiceSendDraft() {
   if (insertedVoice && insertedVoice.id) chatPromoteTempRow(el, insertedVoice.id, insertedVoice);
   chatMarkSent(el);
 
-
-  const playBtn = el && el.querySelector('.chat-voice-play');
-  if (playBtn) playBtn.dataset.src = publicUrl;
-  if (el) {
-    const bubble = el.querySelector('.chat-bubble');
-    if (bubble) bubble.setAttribute('data-voice-url', publicUrl);
+  // Point UI at R2 URL + keep local blob in cache so sender can play immediately.
+  // (Old selector was .chat-voice-play — current UI uses .vn-play, so src never updated
+  // and draft blob URL was revoked → play failed until reload.)
+  try {
+    chatCacheVoiceBlob(publicUrl, blob);
+    if (el) {
+      const playBtn = el.querySelector('.vn-play, .chat-voice-play');
+      if (playBtn) {
+        playBtn.dataset.src = publicUrl;
+        playBtn.setAttribute('data-src', publicUrl);
+      }
+      const player = el.querySelector('.vn-player');
+      if (player) player.setAttribute('data-voice-url', publicUrl);
+      const bubble = el.querySelector('.chat-bubble, .chat-bubble-voice');
+      if (bubble) bubble.setAttribute('data-voice-url', publicUrl);
+      if (el._chatMsg) el._chatMsg.media_url = publicUrl;
+    }
+  } catch (e) {
+    console.warn('[voice] bind url', e);
   }
-  try { URL.revokeObjectURL(draft.url); } catch (e) {}
+  // Safe to drop the original object URL now that cache holds a fresh one for publicUrl
+  try {
+    if (draft.url && draft.url.indexOf('blob:') === 0) URL.revokeObjectURL(draft.url);
+  } catch (e) {}
   if (typeof markConvRead === 'function') markConvRead(activeChatId);
   showToast('Voice sent');
 }
@@ -3880,8 +3896,20 @@ function chatPlayVoice(btn, waveId) {
     });
   }
 
-  const audio = new Audio(_voiceBlobCache.get(url) || url);
-  if (!_voiceBlobCache.has(url)) chatPreloadVoice(url); // next play is local
+  // Prefer cached local blob for this URL (sender path after upload)
+  let playSrc = (_voiceBlobCache.get(url) || url);
+  // If still a dead blob: from optimistic UI, try any cache entry whose key is http
+  if (playSrc && String(playSrc).indexOf('blob:') === 0 && !_voiceBlobCache.has(url)) {
+    // look for player/bubble public url
+    const alt = (player && player.getAttribute('data-voice-url')) || (bubble && bubble.getAttribute('data-voice-url'));
+    if (alt && _voiceBlobCache.has(alt)) playSrc = _voiceBlobCache.get(alt);
+    else if (alt && String(alt).indexOf('http') === 0) playSrc = alt;
+  }
+
+  const audio = new Audio(playSrc);
+  if (url && String(url).indexOf('http') === 0 && !_voiceBlobCache.has(url)) {
+    chatPreloadVoice(url); // next play is local
+  }
   audio.preload = 'auto';
   audio.playbackRate = rate;
   _voiceAudio = audio;
@@ -3889,7 +3917,25 @@ function chatPlayVoice(btn, waveId) {
   bars.forEach(function(b) { b.classList.remove('played'); });
   if (timeEl) timeEl.textContent = '0:00';
 
-  audio.play().catch(function() {
+  audio.play().catch(function(err) {
+    console.warn('[voice] play fail', err, playSrc);
+    // One retry against remote URL if we were on a blob
+    if (url && String(playSrc).indexOf('blob:') === 0 && String(url).indexOf('http') === 0) {
+      const a2 = new Audio(url);
+      a2.playbackRate = rate;
+      _voiceAudio = a2;
+      a2.play().then(function() {
+        setPlayingUI(true);
+      }).catch(function() {
+        showToast('Could not play');
+        setPlayingUI(false);
+        resetProgress();
+        _voiceAudio = null;
+      });
+      a2.ontimeupdate = audio.ontimeupdate;
+      a2.onended = audio.onended;
+      return;
+    }
     showToast('Could not play');
     setPlayingUI(false);
     resetProgress();
