@@ -2966,10 +2966,19 @@ function chatVideoSelected(file) {
     showToast('Video must be under ' + CHAT_MAX_VIDEO_MB + 'MB');
     return;
   }
-  chatReadVideoMeta(file).then(function(m) {
+  chatReadVideoMeta(file).then(async function(m) {
+    let stable = file;
+    try {
+      if (typeof snapshotStableBlob === 'function') {
+        stable = await snapshotStableBlob(file, file.type || 'video/mp4');
+      } else if (file.arrayBuffer) {
+        const buf = await file.arrayBuffer();
+        stable = new Blob([buf], { type: file.type || 'video/mp4' });
+      }
+    } catch (e) { console.warn('[chat] freeze video', e); }
     chatPendingImage = {
-      items: [{ file: file, dataUrl: m.dataUrl, isVideo: true, duration: m.duration }],
-      file: file, dataUrl: m.dataUrl, isVideo: true
+      items: [{ file: stable, dataUrl: m.dataUrl, isVideo: true, duration: m.duration }],
+      file: stable, dataUrl: m.dataUrl, isVideo: true
     };
     chatUpdateImagePreview();
     if (typeof syncChatActionBtn === 'function') syncChatActionBtn();
@@ -3009,7 +3018,7 @@ function chatImageSelected(input) {
       r.onerror = function() { resolve(null); };
       r.readAsDataURL(f);
     });
-  })).then(function(read) {
+  })).then(async function(read) {
     const prev = (chatPendingImage && chatPendingImage.items) || [];
     let items = prev.concat(read.filter(Boolean));
     if (items.length > CHAT_MAX_PHOTOS) {
@@ -3017,7 +3026,18 @@ function chatImageSelected(input) {
       showToast('Up to ' + CHAT_MAX_PHOTOS + ' photos per message');
     }
     if (!items.length) return;
-    // file/dataUrl mirror the first item so older checks keep working
+    // Freeze file bytes into stable Blobs right away (mobile Chrome invalidates File objects)
+    for (let i = 0; i < items.length; i++) {
+      try {
+        const f = items[i].file;
+        if (f && typeof snapshotStableBlob === 'function') {
+          items[i].file = await snapshotStableBlob(f, f.type || 'image/jpeg');
+        } else if (f && f.arrayBuffer) {
+          const buf = await f.arrayBuffer();
+          items[i].file = new Blob([buf], { type: f.type || 'image/jpeg' });
+        }
+      } catch (e) { console.warn('[chat] freeze image', e); }
+    }
     chatPendingImage = { items: items, file: items[0].file, dataUrl: items[0].dataUrl };
     chatUpdateImagePreview();
     if (typeof syncChatActionBtn === 'function') syncChatActionBtn();
@@ -3127,18 +3147,35 @@ async function chatSendVideo(item, text, replySnapshot, lastSenderId, msgsEl) {
   chatMarkSending(el);
   let url = null;
   try {
-    let blob = item.file;
-    if (!blob.type) blob = new Blob([blob], { type: 'video/' + (chatVideoExt(item.file) === 'mov' ? 'quicktime' : chatVideoExt(item.file)) });
-    const filename = (currentUser.id || 'u') + '-' + Date.now() + '.' + chatVideoExt(item.file);
+    let blob = item.file || item.blob;
     try {
-      url = await uploadToR2(blob, 'chat-video', filename);
-    } catch (e1) {
-      url = await uploadToR2(blob, 'chat', filename); // fallback if the worker whitelists folders
+      if (typeof snapshotStableBlob === 'function') {
+        blob = await snapshotStableBlob(blob, blob.type || 'video/mp4');
+      } else if (blob && blob.arrayBuffer) {
+        const buf = await blob.arrayBuffer();
+        blob = new Blob([buf], { type: blob.type || 'video/mp4' });
+      }
+    } catch (se) { console.warn('[chat-video] snapshot', se); }
+    if (!blob || !blob.size) throw new Error('Empty video — pick again');
+    if (!blob.type) blob = new Blob([blob], { type: 'video/' + (chatVideoExt(item.file) === 'mov' ? 'quicktime' : (chatVideoExt(item.file) || 'mp4')) });
+    const filename = (currentUser.id || 'u') + '-' + Date.now() + '.' + chatVideoExt(item.file);
+    let lastE = null;
+    for (const folder of ['chat-video', 'chat', 'videos']) {
+      try {
+        url = await uploadToR2(blob, folder, filename);
+        if (url) break;
+      } catch (e) { lastE = e; }
     }
+    if (!url) throw lastE || new Error('Video upload failed');
     if (!url) throw new Error('No public URL from upload');
   } catch (err) {
     console.warn('[chat-video] R2', err);
     chatMarkFailed(el, chatSendFailMsg(err));
+    return;
+  }
+  // Upload OK — charge only now
+  if (!(await paidChatEnsureCharge('video'))) {
+    chatMarkFailed(el, 'Not sent · payment needed');
     return;
   }
   // Keep playing from the local copy this session; the viewer/others use the hosted URL
@@ -3166,6 +3203,7 @@ async function chatSendVideo(item, text, replySnapshot, lastSenderId, msgsEl) {
   if (insertErr) {
     console.warn('[chat-video] insert', insertErr);
     chatMarkFailed(el, chatSendFailMsg(insertErr));
+    try { if (typeof paidChatRefundLast === 'function') await paidChatRefundLast(paidChatFeeForType('video'), 'Video not delivered'); } catch (e) {}
     return;
   }
   if (insertedVid && insertedVid.id) chatPromoteTempRow(el, insertedVid.id, insertedVid);
@@ -3235,48 +3273,61 @@ async function chatSend(opts) {
       msgsEl.scrollTop = msgsEl.scrollHeight;
     }
     chatMarkSending(imgEl);
-    let urls;
+    let urls = [];
     try {
-      urls = await Promise.all(items.map(async function(it, i) {
-        let blob = it.file;
+      // Sequential uploads — more reliable on mobile than Promise.all storms
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        let blob = it.file || it.blob;
+        // Snapshot bytes immediately (mobile File can die after async gaps)
         try {
-          if (typeof compressChatImage === 'function') {
-            blob = await compressChatImage(it.file);
+          if (typeof snapshotStableBlob === 'function') {
+            blob = await snapshotStableBlob(blob, 'image/jpeg');
+          } else if (blob && blob.arrayBuffer) {
+            const buf = await blob.arrayBuffer();
+            blob = new Blob([buf], { type: blob.type || 'image/jpeg' });
+          }
+        } catch (snapErr) {
+          console.warn('[chat-image] snapshot', snapErr);
+        }
+        try {
+          if (typeof compressImageFile === 'function') {
+            const compressed = await compressImageFile(blob, 1600, 0.85);
+            if (compressed && compressed.size) blob = compressed;
+          } else if (typeof compressChatImage === 'function') {
+            blob = await compressChatImage(blob);
           }
         } catch (ce) {
           console.warn('[chat-image] compress', ce);
-          blob = it.file;
         }
-        if (!blob) throw new Error('No image data');
-        // Ensure Blob/File has a type (Worker may reject empty type)
-        if (!(blob instanceof Blob)) throw new Error('Invalid image blob');
-        if (!blob.type) {
-          blob = new Blob([blob], { type: 'image/jpeg' });
-        }
+        if (!blob || !blob.size) throw new Error('No image data — pick the photo again');
+        if (!blob.type) blob = new Blob([blob], { type: 'image/jpeg' });
         const filename = (currentUser.id || 'u') + '-' + Date.now() + '-' + i + '.jpg';
-        // Same R2 path style as voice: folder prefix only
         let url = null;
-        try {
-          url = await uploadToR2(blob, 'chat', filename);
-        } catch (e1) {
-          // Fallback folders if worker whitelist is strict
+        let lastUpErr = null;
+        const folders = ['chat', 'posts', 'post-images'];
+        for (let f = 0; f < folders.length && !url; f++) {
           try {
-            url = await uploadToR2(blob, 'posts', filename);
-          } catch (e2) {
-            if (typeof uploadImageToR2 === 'function') {
-              url = await uploadImageToR2(blob, 'posts', filename);
-            } else {
-              throw e2;
-            }
+            url = await uploadToR2(blob, folders[f], filename);
+          } catch (e) {
+            lastUpErr = e;
           }
         }
-        if (!url) throw new Error('No public URL from upload');
-        return url;
-      }));
-      if (!urls || urls.some(function(u) { return !u; })) throw new Error('missing url');
+        if (!url && typeof uploadImageToR2 === 'function') {
+          try { url = await uploadImageToR2(blob, 'posts', filename); } catch (e) { lastUpErr = e; }
+        }
+        if (!url) throw lastUpErr || new Error('Upload failed');
+        urls.push(url);
+      }
+      if (!urls.length || urls.some(function(u) { return !u; })) throw new Error('missing url');
     } catch (err) {
       console.warn('[chat-image] R2', err);
       chatMarkFailed(imgEl, chatSendFailMsg(err));
+      return;
+    }
+    // Upload succeeded — only NOW charge paid chat (never debit on failed upload)
+    if (!(await paidChatEnsureCharge('photo'))) {
+      chatMarkFailed(imgEl, 'Not sent · payment needed');
       return;
     }
     // Swap local previews for the hosted URLs
@@ -3307,6 +3358,7 @@ async function chatSend(opts) {
     if (insertErr) {
       console.warn('[chat-image] insert', insertErr);
       chatMarkFailed(imgEl, chatSendFailMsg(insertErr));
+      try { if (typeof paidChatRefundLast === 'function') await paidChatRefundLast(paidChatFeeForType('photo'), 'Photo not delivered'); } catch (e) {}
     }
     else {
       if (insertedImg && insertedImg.id) chatPromoteTempRow(imgEl, insertedImg.id, insertedImg);
@@ -4058,6 +4110,7 @@ async function voiceSendDraft() {
   if (insertErr) {
     console.warn('[voice] insert', insertErr);
     chatMarkFailed(el, chatSendFailMsg(insertErr));
+    try { if (typeof paidChatRefundLast === 'function') await paidChatRefundLast(paidChatFeeForType('voice'), 'Voice not delivered'); } catch (e) {}
     return;
   }
   if (insertedVoice && insertedVoice.id) chatPromoteTempRow(el, insertedVoice.id, insertedVoice);
