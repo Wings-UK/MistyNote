@@ -687,9 +687,20 @@ async function saveProfile() {
 // ══════════════════════════════════════════
 
 function showSettings() {
-
   slideTo('settings');
-
+  setTimeout(function () {
+    try {
+      if (typeof ensureSettingsVerifyRow === 'function') ensureSettingsVerifyRow();
+    } catch (e) {}
+    try {
+      var pill = document.querySelector('#settings-verify-item .settings-verify-pill');
+      if (pill && typeof verificationStatusLabel === 'function') {
+        var st = verificationStatusLabel(typeof currentProfile !== 'undefined' ? currentProfile : {});
+        pill.className = 'settings-verify-pill ' + st.cls;
+        pill.textContent = st.text;
+      }
+    } catch (e) {}
+  }, 40);
 }
 
 // ══════════════════════════════════════════
@@ -2125,7 +2136,7 @@ async function refreshTransactionList() {
 
     }
 
-    var typeMap = { gift:'gift', buy:'receive', payout:'payout', bill_payment:'bills', purchase:'purchase', escrow_hold:'purchase', escrow_release:'receive', escrow_refund:'receive' };
+    var typeMap = { gift:'gift', buy:'receive', payout:'payout', bill_payment:'bills', purchase:'purchase', verification:'purchase', escrow_hold:'purchase', escrow_release:'receive', escrow_refund:'receive' };
 
     var html = res.data.map(function(t) {
 
@@ -2137,7 +2148,7 @@ async function refreshTransactionList() {
 
       var avatar    = other.avatar || 'https://api.dicebear.com/7.x/adventurer/svg?seed=' + (otherId || 'x');
 
-      var name      = other.username || (t.type === 'buy' ? 'MistyNote' : t.type === 'payout' ? 'Bank Payout' : 'User');
+      var name      = other.username || (t.type === 'buy' ? 'MistyNote' : t.type === 'payout' ? 'Bank Payout' : t.type === 'verification' ? 'Verification' : t.type === 'paid_chat' || t.type === 'paid_chat_unlock' ? (other.username || 'Paid chat') : t.type === 'bill_payment' ? 'Bills' : 'MistyNote');
 
       var sign      = isSent ? '-' : '+';
 
@@ -2152,21 +2163,16 @@ async function refreshTransactionList() {
         : '<svg width="8" height="8" viewBox="0 0 24 24" fill="none"><path d="M12 19V5M5 12l7 7 7-7" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>';
 
       var typeLabel = t.type === 'gift' ? (isSent ? 'Gifted' : 'Received')
-
         : t.type === 'buy'      ? 'Points Bought'
-
         : t.type === 'payout'   ? 'Bank Payout'
-
         : t.type === 'bill_payment' ? 'Bill Payment'
-
         : t.type === 'purchase' ? 'Purchase'
-
+        : t.type === 'verification' ? 'Verification badge'
+        : t.type === 'paid_chat' ? 'Paid chat'
+        : t.type === 'paid_chat_unlock' ? 'Media unlock'
         : t.type === 'escrow_hold'    ? 'In Escrow'
-
         : t.type === 'escrow_release' ? 'Escrow Released'
-
         : t.type === 'escrow_refund'  ? 'Refunded'
-
         : t.type;
 
       var timeStr   = msgTimeSince(t.created_at);
