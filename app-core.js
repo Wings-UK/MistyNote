@@ -2711,7 +2711,7 @@ async function refreshVerificationProfile() {
   if (!currentUser) return null;
   try {
     const { data } = await supabase.from('users').select(
-      'id,username,avatar,is_verified,verified_until,verified_at,kyc_status,kyc_document_url,kyc_submitted_at,kyc_rejection_reason,legal_full_name,verification_mp_paid,verification_mp_paid_at'
+      'id,username,avatar,is_verified,verified_until,verified_at,kyc_status,kyc_document_url,kyc_submitted_at,kyc_rejection_reason,legal_full_name,verification_mp_paid,verification_mp_paid_at,paid_chat_enabled'
     ).eq('id', currentUser.id).maybeSingle();
     if (data && typeof currentProfile !== 'undefined') {
       currentProfile = Object.assign(currentProfile || {}, data);
@@ -2954,6 +2954,15 @@ function renderVerificationPage() {
         (u.legal_full_name ? '<br>Legal name on file matches your ID.' : '') +
         '</div>' +
         '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Renew · 1 MP / 30 days</button>' +
+        '<div class="vk-card" style="margin-top:14px;text-align:left">' +
+          '<div style="font-weight:800;font-size:14px;margin-bottom:4px">Paid chat</div>' +
+          '<div style="font-size:12px;color:var(--text2);line-height:1.4;margin-bottom:10px">Fans message you free until you reply. After you reply, they pay per message. Your media can require unlock.</div>' +
+          '<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;font-weight:700">' +
+            '<span>Enable Paid chat</span>' +
+            '<input type="checkbox" id="vk-paid-chat-toggle" ' + (u.paid_chat_enabled ? 'checked ' : '') + 'onchange="togglePaidChat(this.checked)" />' +
+          '</label>' +
+        '</div>' +
+
         '<p class="vk-note">Renew before expiry to keep the badge on your profile and posts.</p>' +
       '</div>';
   } else if (kyc === 'pending') {
@@ -3023,6 +3032,25 @@ function renderVerificationPage() {
     extra +
     actions;
 }
+
+
+
+async function togglePaidChat(enabled) {
+  try {
+    const { data, error } = await supabase.rpc('set_paid_chat_enabled', { p_enabled: !!enabled });
+    if (error) throw error;
+    if (data) {
+      if (!currentProfile) currentProfile = {};
+      currentProfile.paid_chat_enabled = !!data.paid_chat_enabled;
+    }
+    showToast(enabled ? 'Paid chat on' : 'Paid chat off');
+    try { renderVerificationPage(); } catch (e) {}
+  } catch (e) {
+    showToast(e.message || 'Could not update Paid chat');
+    try { renderVerificationPage(); } catch (e2) {}
+  }
+}
+window.togglePaidChat = togglePaidChat;
 
 async function openVerificationPage() {
   if (!currentUser) { showToast('Sign in first'); return; }
