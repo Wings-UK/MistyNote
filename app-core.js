@@ -28,47 +28,110 @@ const R2_UPLOAD_URL = 'https://mistynote-upload.jeremiahabraham47.workers.dev';
  * @param {string} folder e.g. 'avatars' | 'posts' | 'videos' | 'covers'
  * @param {string} [filename]
  */
+/** Copy File/Blob into a stable Blob so mobile browsers cannot invalidate it mid-upload. */
+async function snapshotStableBlob(fileOrBlob, fallbackType) {
+  if (!fileOrBlob) throw new Error('No file to upload');
+  const type = (fileOrBlob.type || fallbackType || 'application/octet-stream');
+  try {
+    // Fast path: already a plain Blob with size
+    if (fileOrBlob instanceof Blob && fileOrBlob.size > 0 && !(fileOrBlob instanceof File)) {
+      return fileOrBlob;
+    }
+  } catch (e) {}
+  try {
+    const buf = await fileOrBlob.arrayBuffer();
+    if (!buf || !buf.byteLength) throw new Error('Empty file');
+    return new Blob([buf], { type: type });
+  } catch (e1) {
+    // Fallback: FileReader
+    const buf = await new Promise(function(resolve, reject) {
+      try {
+        const reader = new FileReader();
+        reader.onload = function() { resolve(reader.result); };
+        reader.onerror = function() { reject(reader.error || new Error('read failed')); };
+        reader.readAsArrayBuffer(fileOrBlob);
+      } catch (e) { reject(e); }
+    });
+    if (!buf || !buf.byteLength) throw new Error('Empty file');
+    return new Blob([buf], { type: type });
+  }
+}
+
+/**
+ * Upload a File or Blob to Cloudflare R2 via Worker.
+ * Snapshots bytes first, retries with backoff, longer timeout for video.
+ * Returns public URL string. Throws on failure.
+ */
 async function uploadToR2(fileOrBlob, folder, filename) {
   if (!fileOrBlob) throw new Error('No file to upload');
-  const name = filename || fileOrBlob.name || ('file_' + Date.now() + '.jpg');
+  const name = filename || (fileOrBlob && fileOrBlob.name) || ('file_' + Date.now() + '.bin');
   const folderName = folder || 'uploads';
-  const maxAttempts = 3;
-  let lastErr = null;
+  const isVideo = /video|chat-video|\.(mp4|mov|webm|m4v|3gp)$/i.test(folderName + name + (fileOrBlob.type || ''));
+  const maxAttempts = isVideo ? 5 : 4;
+  const timeoutMs = isVideo ? 180000 : 120000;
 
+  // Stabilize bytes immediately (critical on mobile Chrome)
+  let stable;
+  try {
+    stable = await snapshotStableBlob(fileOrBlob, fileOrBlob.type || (isVideo ? 'video/mp4' : 'image/jpeg'));
+  } catch (e) {
+    // last resort: use original
+    stable = fileOrBlob;
+  }
+  if (!stable || !stable.size) throw new Error('Empty file — pick the media again');
+
+  let lastErr = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
+      // Fresh FormData each attempt (body can only be read once)
       const form = new FormData();
-      form.append('file', fileOrBlob, name);
+      form.append('file', stable, name);
       form.append('folder', folderName);
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 90000); // 90s
+      const timer = setTimeout(function() { controller.abort(); }, timeoutMs);
       let res;
       try {
         res = await fetch(R2_UPLOAD_URL, {
           method: 'POST',
           body: form,
           signal: controller.signal,
+          // no custom headers — let browser set multipart boundary
         });
       } finally {
         clearTimeout(timer);
       }
 
       let data = {};
-      try { data = await res.json(); } catch (e) {}
+      const text = await res.text();
+      try { data = JSON.parse(text); } catch (e) {
+        if (!res.ok) throw new Error('Upload failed (' + res.status + ')');
+      }
       if (!res.ok || !data.publicUrl) {
-        throw new Error(data.error || ('Upload failed (' + res.status + ')'));
+        const errMsg = (data && data.error) || ('Upload failed (' + res.status + ')');
+        // Retry on 5xx / 408 / 429
+        if (res.status >= 500 || res.status === 408 || res.status === 429) {
+          throw new Error(errMsg);
+        }
+        // Non-retryable 4xx except we still retry once for flaky workers
+        if (res.status >= 400 && res.status < 500 && attempt >= 2) {
+          throw new Error(errMsg);
+        }
+        throw new Error(errMsg);
       }
       return data.publicUrl;
     } catch (e) {
       lastErr = e;
-      console.warn('[R2] attempt ' + attempt + ' failed:', e.message || e);
+      const msg = (e && e.message) || String(e);
+      console.warn('[R2] attempt ' + attempt + '/' + maxAttempts + ' failed:', msg);
+      // AbortError → network/timeout, always retry
       if (attempt < maxAttempts) {
-        await new Promise(r => setTimeout(r, 600 * attempt));
+        const delay = Math.min(8000, 700 * Math.pow(1.7, attempt - 1));
+        await new Promise(function(r) { setTimeout(r, delay); });
       }
     }
   }
-  throw lastErr || new Error('Upload failed');
+  throw lastErr || new Error('Upload failed after retries');
 }
 
 /** Guess media kind when mobile browsers leave file.type empty */
