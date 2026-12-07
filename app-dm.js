@@ -160,7 +160,177 @@ let activeChatUser     = null;  // the other user's profile object
 let msgRealtimeSub     = null;  // realtime subscription
 let msgTypingTimer     = null;
 let msgInboxLoaded     = false;
-let chatPendingImage   = null;  // { file, dataUrl } — MUST exist before chatSend
+let chatPendingImage   = null;
+
+/* ── Paid chat (Option 1: free until creator replies; per conversation) ── */
+let paidChatState = {
+  hostEnabled: false,
+  engaged: false,
+  hostId: null,
+  rates: { text: 0.01, photo: 0.05, voice: 0.10, video: 0.20 },
+  confirmed: false, // fan confirmed first paid send this session
+};
+
+function paidChatFeeForType(type) {
+  const t = String(type || 'text').toLowerCase();
+  const r = paidChatState.rates || {};
+  if (t === 'image' || t === 'photo') return Number(r.photo || 0.05);
+  if (t === 'voice' || t === 'audio') return Number(r.voice || 0.10);
+  if (t === 'video') return Number(r.video || 0.20);
+  return Number(r.text || 0.01);
+}
+
+function paidChatReset() {
+  paidChatState.hostEnabled = false;
+  paidChatState.engaged = false;
+  paidChatState.hostId = null;
+  paidChatState.confirmed = false;
+  const b = document.getElementById('paid-chat-banner');
+  if (b) b.remove();
+}
+
+async function paidChatLoadState(convId, otherUserId) {
+  paidChatReset();
+  if (!convId || !otherUserId || !currentUser) return;
+  // If I am the host, no fan banner (I earn, I don't pay)
+  try {
+    const { data, error } = await supabase.rpc('paid_chat_state', {
+      p_conversation_id: convId,
+      p_other_user_id: otherUserId,
+    });
+    if (error) {
+      console.warn('[paid-chat] state', error);
+      return;
+    }
+    const st = data || {};
+    paidChatState.hostEnabled = !!st.host_enabled;
+    paidChatState.engaged = !!st.engaged;
+    paidChatState.hostId = otherUserId;
+    if (st.rates) paidChatState.rates = Object.assign({}, paidChatState.rates, st.rates);
+    paidChatRenderBanner();
+  } catch (e) {
+    console.warn('[paid-chat] state', e);
+  }
+}
+
+function paidChatRenderBanner() {
+  const page = document.getElementById('page-chat');
+  if (!page) return;
+  let b = document.getElementById('paid-chat-banner');
+  if (!paidChatState.hostEnabled || (currentUser && paidChatState.hostId === currentUser.id)) {
+    if (b) b.remove();
+    return;
+  }
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'paid-chat-banner';
+    b.className = 'paid-chat-banner';
+    const header = page.querySelector('.chat-header, .page-header, #chat-header') || page.firstElementChild;
+    if (header && header.parentNode) header.parentNode.insertBefore(b, header.nextSibling);
+    else page.insertBefore(b, page.firstChild);
+  }
+  const r = paidChatState.rates;
+  if (!paidChatState.engaged) {
+    b.className = 'paid-chat-banner free';
+    b.innerHTML = '<span class="pcb-title">Paid chat · Free until they reply</span>' +
+      '<span class="pcb-sub">After they reply: Text ' + r.text + ' · Photo ' + r.photo + ' · Voice ' + r.voice + ' · Video ' + r.video + ' MP</span>';
+  } else {
+    b.className = 'paid-chat-banner active';
+    b.innerHTML = '<span class="pcb-title">Paid chat active</span>' +
+      '<span class="pcb-sub">Text ' + r.text + ' · Photo ' + r.photo + ' · Voice ' + r.voice + ' · Video ' + r.video + ' MP per send</span>';
+  }
+}
+
+/** Returns true if OK to send; false if blocked. Charges when required. */
+async function paidChatEnsureCharge(msgType) {
+  if (!paidChatState.hostEnabled || !paidChatState.hostId) return true;
+  if (!currentUser || paidChatState.hostId === currentUser.id) return true;
+  if (!paidChatState.engaged) return true; // Option 1: free until reply
+
+  const fee = paidChatFeeForType(msgType);
+  if (!paidChatState.confirmed) {
+    const ok = confirm('This chat is paid. Sending costs ' + fee + ' MP. Continue?');
+    if (!ok) return false;
+    paidChatState.confirmed = true;
+  }
+
+  const clientRef = 'pcs-' + (activeChatId || '') + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  try {
+    const { data, error } = await supabase.rpc('paid_chat_charge_send', {
+      p_conversation_id: activeChatId,
+      p_host_id: paidChatState.hostId,
+      p_msg_type: msgType,
+      p_client_ref: clientRef,
+    });
+    if (error) {
+      const msg = (error.message || '') + '';
+      if (msg.indexOf('INSUFFICIENT') >= 0) {
+        showToast('Not enough MP · Top up to send');
+      } else {
+        showToast(error.message || 'Could not charge');
+      }
+      return false;
+    }
+    if (data && data.charged) {
+      if (typeof syncWalletBalance === 'function') try { syncWalletBalance(); } catch (e) {}
+      // subtle
+      try { showToast('−' + Number(data.amount).toFixed(2) + ' MP'); } catch (e) {}
+    }
+    return true;
+  } catch (e) {
+    const msg = (e && e.message) || '';
+    if (String(msg).indexOf('INSUFFICIENT') >= 0) showToast('Not enough MP · Top up to send');
+    else showToast('Could not charge');
+    return false;
+  }
+}
+
+async function paidChatMarkMyEngagement() {
+  // I am the host and I just sent → mark engaged for fans
+  if (!activeChatId || !currentUser) return;
+  try {
+    const me = currentProfile || {};
+    const active = (typeof isVerificationActive === 'function')
+      ? isVerificationActive(me)
+      : !!(me.is_verified && me.verified_until && new Date(me.verified_until) > new Date());
+    if (!me.paid_chat_enabled || !active) return;
+    await supabase.rpc('paid_chat_mark_engagement', {
+      p_conversation_id: activeChatId,
+      p_host_id: currentUser.id,
+    });
+  } catch (e) {
+    console.warn('[paid-chat] mark engagement', e);
+  }
+}
+
+async function paidChatUnlockMessage(msgId) {
+  if (!msgId) return;
+  try {
+    const { data, error } = await supabase.rpc('paid_chat_unlock_media', { p_message_id: msgId });
+    if (error) {
+      if (String(error.message || '').indexOf('INSUFFICIENT') >= 0) showToast('Not enough MP');
+      else showToast(error.message || 'Unlock failed');
+      return;
+    }
+    if (typeof syncWalletBalance === 'function') try { syncWalletBalance(); } catch (e) {}
+    showToast('Unlocked');
+    // Reload message row UI
+    const row = document.querySelector('.chat-msg-row[data-msg-id="' + msgId + '"]');
+    if (row) {
+      row.querySelectorAll('.paid-lock-overlay').forEach(function(el) { el.remove(); });
+      row.classList.remove('media-locked');
+      const img = row.querySelector('.chat-bubble-img, .chat-photo-grid img, video');
+      if (img) img.style.filter = '';
+      const play = row.querySelector('.vn-play');
+      if (play) play.removeAttribute('disabled');
+    }
+  } catch (e) {
+    showToast('Unlock failed');
+  }
+}
+window.paidChatUnlockMessage = paidChatUnlockMessage;
+
+  // { file, dataUrl } — MUST exist before chatSend
 let chatReplyTo        = null;  // { id, senderName, content, mediaUrl }
 let chatEditTarget     = null;  // { id, originalContent } — text edit in progress
 // ── Helpers ──
@@ -661,6 +831,7 @@ function openChat(convId, otherUser) {
   if (inboxPreview) inboxPreview.classList.remove('unread');
   slideTo('chat', async () => {
     await loadChatMessages(convId);
+    try { await paidChatLoadState(convId, activeChatUserId); } catch (e) {}
     subscribeToChat(convId);
     markConvRead(convId);
     subscribeToPresence(convId);
@@ -681,6 +852,7 @@ function closeChat() {
     supabase.removeChannel(msgRealtimeSub);
     msgRealtimeSub = null;
   }
+  try { paidChatReset(); } catch (e) {}
   activeChatId = null;
   activeChatUser = null;
   // Force inbox to reload with fresh unread counts
@@ -723,7 +895,7 @@ async function loadChatMessages(convId) {
   chatLastServerAt = null;
   const { data: messages, error } = await supabase
     .from('messages')
-    .select(`id, type, content, media_url, media_duration,
+    .select(`id, type, content, media_url, media_duration, is_locked, unlock_price,
              cash_amount, cash_currency, cash_note, cash_status,
              product_id, offer_amount, offer_status,
              order_status, reply_to_id, created_at, sender_id, status, deleted_at, edited_at,
@@ -735,6 +907,22 @@ async function loadChatMessages(convId) {
     msgsEl.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text3)">Could not load messages</div>';
     return;
   }
+  // Mark media the current user already unlocked
+  try {
+    const lockedIds = (messages || []).filter(function(m) { return m && m.is_locked && m.id; }).map(function(m) { return m.id; });
+    if (lockedIds.length && currentUser) {
+      const { data: unlocks } = await supabase
+        .from('message_unlocks')
+        .select('message_id')
+        .eq('user_id', currentUser.id)
+        .in('message_id', lockedIds);
+      const set = new Set((unlocks || []).map(function(u) { return u.message_id; }));
+      (messages || []).forEach(function(m) {
+        if (m && set.has(m.id)) { m.is_locked = false; m._unlocked = true; }
+      });
+    }
+  } catch (e) { console.warn('[paid-chat] unlocks', e); }
+
   msgsEl.innerHTML = '';
   if (!messages?.length) {
     msgsEl.innerHTML = '';
@@ -911,7 +1099,7 @@ function chatBuildReplyEmbed(msg) {
   } else {
     embed.innerHTML = '<div class="chat-reply-embed-missing">Loading…</div>';
     supabase.from('messages')
-      .select('id, type, content, media_url, media_duration, created_at, sender_id, deleted_at, sender:users!sender_id(id, username, avatar, is_verified, verified_until)')
+      .select('id, type, content, media_url, media_duration, is_locked, unlock_price, created_at, sender_id, deleted_at, sender:users!sender_id(id, username, avatar, is_verified, verified_until)')
       .eq('id', replyId)
       .maybeSingle()
       .then(function(res) {
@@ -1171,6 +1359,46 @@ function buildDeletedMessageEl(msg) {
   return el;
 }
 
+
+function applyPaidMediaLock(row, msg, isSent) {
+  if (!row || !msg || isSent) return;
+  if (!msg.is_locked) return;
+  // already unlocked? (client may set msg._unlocked)
+  if (msg._unlocked) return;
+  const price = Number(msg.unlock_price != null ? msg.unlock_price : (
+    msg.type === 'video' ? 0.20 : (msg.type === 'voice' || msg.type === 'audio' ? 0.10 : 0.05)
+  ));
+  row.classList.add('media-locked');
+  const bubble = row.querySelector('.chat-bubble, .chat-bubble-voice, .vn-player');
+  if (!bubble) return;
+  // blur media
+  bubble.querySelectorAll('img, video').forEach(function(el) {
+    el.style.filter = 'blur(14px)';
+    el.style.pointerEvents = 'none';
+  });
+  const play = bubble.querySelector('.vn-play');
+  if (play) {
+    play.setAttribute('disabled', 'true');
+    play.onclick = function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      paidChatUnlockMessage(msg.id);
+    };
+  }
+  if (bubble.querySelector('.paid-lock-overlay')) return;
+  const ov = document.createElement('button');
+  ov.type = 'button';
+  ov.className = 'paid-lock-overlay';
+  ov.innerHTML = '<span class="plo-icon">🔒</span><span class="plo-text">Unlock · ' + price.toFixed(2) + ' MP</span>';
+  ov.addEventListener('click', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    paidChatUnlockMessage(msg.id);
+  });
+  bubble.style.position = 'relative';
+  bubble.appendChild(ov);
+}
+
 function buildMessageEl(msg, prevSenderId, opts) {
   if (!msg) return null;
   opts = opts || {};
@@ -1219,7 +1447,9 @@ function buildMessageEl(msg, prevSenderId, opts) {
     row.appendChild(vb);
     if (!opts.embed) applyChatBubbleWidth(row, vb);
     if (!opts.embed) {
+      try { applyPaidMediaLock(row, msg, isSent); } catch (e) {}
       try { attachTapPopup(row, msg); } catch (e) {}
+      try { applyPaidMediaLock(row, msg, isSent); } catch (e) {}
       if (msg.id) {
         const rb = chatBuildReactionPill(msg.id, msg._reactions || _chatReactionsByMsg.get(String(msg.id)) || []);
         row.appendChild(rb);
@@ -1321,7 +1551,8 @@ function buildMessageEl(msg, prevSenderId, opts) {
     applyChatBubbleWidth(row, bubble);
   }
   if (!opts.embed) {
-    try { attachTapPopup(row, msg); } catch (e) {}
+    try { applyPaidMediaLock(row, msg, isSent); } catch (e) {}
+      try { attachTapPopup(row, msg); } catch (e) {}
     if (msg.id) {
       const rb = chatBuildReactionPill(msg.id, msg._reactions || _chatReactionsByMsg.get(String(msg.id)) || []);
       row.appendChild(rb);
@@ -2913,6 +3144,7 @@ async function chatSendVideo(item, text, replySnapshot, lastSenderId, msgsEl) {
   // Keep playing from the local copy this session; the viewer/others use the hosted URL
   const wrap = el && el.querySelector('.chat-video-wrap');
   if (wrap) wrap.setAttribute('data-video-url', url);
+  const _vidLock = !!(currentProfile && currentProfile.paid_chat_enabled && (typeof isVerificationActive === 'function' ? isVerificationActive(currentProfile) : currentProfile.is_verified));
   const payload = {
     conversation_id: activeChatId,
     sender_id: currentUser.id,
@@ -2921,6 +3153,8 @@ async function chatSendVideo(item, text, replySnapshot, lastSenderId, msgsEl) {
     media_duration: dur || null,
     content: text || '',
     reply_to_id: replySnapshot?.id || null,
+    is_locked: _vidLock,
+    unlock_price: _vidLock ? 0.20 : null,
   };
   let insertErr = null;
   let insertedVid = null;
@@ -2935,6 +3169,7 @@ async function chatSendVideo(item, text, replySnapshot, lastSenderId, msgsEl) {
     return;
   }
   if (insertedVid && insertedVid.id) chatPromoteTempRow(el, insertedVid.id, insertedVid);
+  try { await paidChatMarkMyEngagement(); } catch (e) {}
   chatMarkSent(el);
   try { updateInboxRow(activeChatId, '🎥 Video', new Date().toISOString()); } catch (e) {}
   try { markConvRead(activeChatId); } catch (e) {}
@@ -2976,9 +3211,12 @@ async function chatSend(opts) {
     if (typeof uploadToR2 !== 'function') { showToast('Upload not ready'); return; }
     const items = imageSnapshot.items || [{ file: imageSnapshot.file, dataUrl: imageSnapshot.dataUrl }];
     if (items[0] && items[0].isVideo) {
+      if (!(await paidChatEnsureCharge('video'))) return;
       await chatSendVideo(items[0], text, replySnapshot, lastSenderId, msgsEl);
+      try { await paidChatMarkMyEngagement(); } catch (e) {}
       return;
     }
+    if (!(await paidChatEnsureCharge('photo'))) return;
     const localUrls = items.map(function(it) { return it.dataUrl; });
     const tmpImgMsg = {
       id: 'tmp-img-' + Date.now(),
@@ -3043,6 +3281,7 @@ async function chatSend(opts) {
     }
     // Swap local previews for the hosted URLs
     imgEl?.querySelectorAll('.chat-bubble-img').forEach(function(el, i) { if (urls[i]) el.src = urls[i]; });
+    const _imgLock = !!(currentProfile && currentProfile.paid_chat_enabled && (typeof isVerificationActive === 'function' ? isVerificationActive(currentProfile) : currentProfile.is_verified));
     const msgPayload = {
       conversation_id: activeChatId,
       sender_id: currentUser.id,
@@ -3050,6 +3289,8 @@ async function chatSend(opts) {
       media_url: urls.length > 1 ? JSON.stringify(urls) : urls[0],
       content: text || '',
       reply_to_id: replySnapshot?.id || null,
+      is_locked: _imgLock,
+      unlock_price: _imgLock ? 0.05 : null,
     };
     // Never persist blob:/data: — refresh would show blank tiles
     if (String(msgPayload.media_url).indexOf('blob:') >= 0 || String(msgPayload.media_url).indexOf('data:') >= 0) {
@@ -3070,12 +3311,20 @@ async function chatSend(opts) {
     else {
       if (insertedImg && insertedImg.id) chatPromoteTempRow(imgEl, insertedImg.id, insertedImg);
       chatMarkSent(imgEl);
+      try { await paidChatMarkMyEngagement(); } catch (e) {}
       updateInboxRow(activeChatId, urls.length > 1 ? '📷 ' + urls.length + ' photos' : '📷 Photo', new Date().toISOString());
       markConvRead(activeChatId);
     }
     return;
   }
   // ── TEXT SEND ──
+  if (!(await paidChatEnsureCharge('text'))) {
+    if (field && !field.value) {
+      field.value = text;
+      if (typeof syncChatActionBtn === 'function') syncChatActionBtn();
+    }
+    return;
+  }
   const tmpMsg = {
     id: 'tmp-' + Date.now(),
     type: 'text',
@@ -3116,6 +3365,7 @@ async function chatSend(opts) {
   } else {
     if (inserted && inserted.id) chatPromoteTempRow(el, inserted.id, inserted);
     chatMarkSent(el);
+    try { await paidChatMarkMyEngagement(); } catch (e) {}
   }
   markConvRead(activeChatId);
 }
@@ -3783,6 +4033,11 @@ async function voiceSendDraft() {
     return;
   }
 
+  if (!(await paidChatEnsureCharge('voice'))) {
+    chatMarkFailed(el, 'Not sent');
+    return;
+  }
+  const _voiceLock = !!(currentProfile && currentProfile.paid_chat_enabled && (typeof isVerificationActive === 'function' ? isVerificationActive(currentProfile) : currentProfile.is_verified));
   const payload = {
     conversation_id: activeChatId,
     sender_id: currentUser.id,
@@ -3790,6 +4045,8 @@ async function voiceSendDraft() {
     media_url: publicUrl,
     media_duration: durationSec,
     content: '',
+    is_locked: _voiceLock,
+    unlock_price: _voiceLock ? 0.10 : null,
   };
   let insertErr = null;
   let insertedVoice = null;
@@ -3805,6 +4062,7 @@ async function voiceSendDraft() {
   }
   if (insertedVoice && insertedVoice.id) chatPromoteTempRow(el, insertedVoice.id, insertedVoice);
   chatMarkSent(el);
+  try { await paidChatMarkMyEngagement(); } catch (e) {}
 
   // Point UI at R2 URL + keep local blob in cache so sender can play immediately.
   // (Old selector was .chat-voice-play — current UI uses .vn-play, so src never updated
