@@ -2588,7 +2588,7 @@ function setAuthTab(mode) {
 
   if (title) title.textContent = isSignup ? 'Create your account' : 'Sign in to MistyNote';
 
-  if (sub) sub.textContent = isSignup ? 'Join thousands of Africans on MistyNote.' : 'Welcome back. Enter your details below.';
+  if (sub) sub.textContent = isSignup ? 'One account for feed, Pulse, chat, and wallet.' : 'Welcome back — pick up where you left off.';
 
 }
 
