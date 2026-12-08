@@ -953,7 +953,7 @@ async function loadChatMessages(convId) {
       lastDate = msgDate;
     }
     const el = buildMessageEl(msg, lastSenderId);
-    if (el) msgsEl.appendChild(el);
+    if (el) chatClearEmptyState(); msgsEl.appendChild(el);
     if (!msg.deleted_at) lastSenderId = msg.sender_id;
     else lastSenderId = null;
   });
@@ -1401,6 +1401,12 @@ function applyPaidMediaLock(row, msg, isSent) {
   });
   bubble.style.position = 'relative';
   bubble.appendChild(ov);
+}
+
+
+function chatClearEmptyState() {
+  const empty = document.getElementById('chat-empty-state');
+  if (empty) empty.remove();
 }
 
 function buildMessageEl(msg, prevSenderId, opts) {
@@ -3154,6 +3160,7 @@ async function chatSendVideo(item, text, replySnapshot, lastSenderId, msgsEl) {
   };
   const el = buildMessageEl(tmpVid, lastSenderId);
   if (el && msgsEl) {
+    chatClearEmptyState();
     msgsEl.appendChild(el);
     msgsEl.scrollTop = msgsEl.scrollHeight;
   }
@@ -3282,6 +3289,7 @@ async function chatSend(opts) {
     };
     const imgEl = buildMessageEl(tmpImgMsg, lastSenderId);
     if (imgEl && msgsEl) {
+      chatClearEmptyState();
       msgsEl.appendChild(imgEl);
       msgsEl.scrollTop = msgsEl.scrollHeight;
     }
@@ -3402,6 +3410,7 @@ async function chatSend(opts) {
   };
   const el = buildMessageEl(tmpMsg, lastSenderId);
   if (el && msgsEl) {
+    chatClearEmptyState();
     msgsEl.appendChild(el);
     msgsEl.scrollTop = msgsEl.scrollHeight;
   }
@@ -3471,7 +3480,7 @@ async function chatCatchUp() {
         ? (lastRow.classList.contains('sent') ? currentUser.id : activeChatUserId)
         : null;
       const el = buildMessageEl(msg, lastSenderId);
-      if (el) { msgsEl.appendChild(el); added++; lastText = msg.content || ''; lastTime = msg.created_at; }
+      if (el) { chatClearEmptyState(); msgsEl.appendChild(el); added++; lastText = msg.content || ''; lastTime = msg.created_at; }
     });
     if (added) {
       msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -3533,7 +3542,7 @@ function subscribeToChat(convId) {
             : null;
           const el = buildMessageEl(msg, lastSenderId);
           if (el) {
-            msgsEl.appendChild(el);
+            chatClearEmptyState(); msgsEl.appendChild(el);
             msgsEl.scrollTop = msgsEl.scrollHeight;
           }
           markConvRead(convId);
@@ -4077,6 +4086,7 @@ async function voiceSendDraft() {
   };
   const el = buildMessageEl(tmpMsg, lastSenderId);
   if (el && msgsEl) {
+    chatClearEmptyState();
     msgsEl.appendChild(el);
     msgsEl.scrollTop = msgsEl.scrollHeight;
   }
