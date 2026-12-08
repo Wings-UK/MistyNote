@@ -3720,68 +3720,179 @@ function chatSendMP() {
 function openDMGiftModal() {
   var existing = document.getElementById('dm-gift-modal');
   if (existing) existing.remove();
-  var r       = walletState.selectedGiftRecipient;
+  var r = walletState.selectedGiftRecipient;
   if (!r) return;
-  var balance = walletState.points || 0;
-  var modal   = document.createElement('div');
+
+  var modal = document.createElement('div');
   modal.id = 'dm-gift-modal';
   modal.className = 'dm-gift-overlay';
   modal.innerHTML =
-    '<div class="dm-gift-sheet" role="dialog" aria-label="Send MP">' +
+    '<div class="dm-gift-sheet" role="dialog" aria-modal="true" aria-label="Send MistyPoints">' +
       '<div class="dm-gift-handle"></div>' +
       '<div class="dm-gift-head">' +
-        '<div class="dm-gift-user">' +
-          '<img class="dm-gift-av" src="' + (r.avatarUrl || '') + '" alt="" onerror="this.style.display=\'none\'">' +
-          '<div class="dm-gift-user-meta">' +
-            '<div class="dm-gift-to">To ' + escHtml(r.name) + '</div>' +
-            '<div class="dm-gift-bal">MP ' + balance.toLocaleString('en-NG', { maximumFractionDigits: 4 }) + ' available</div>' +
-          '</div>' +
-        '</div>' +
-        '<button type="button" class="dm-gift-x" onclick="closeDMGiftModal()" aria-label="Close">×</button>' +
+        '<div class="dm-gift-title">Send MistyPoints</div>' +
+        '<button type="button" class="dm-gift-x" onclick="closeDMGiftModal()" aria-label="Close">' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
+        '</button>' +
       '</div>' +
-      '<div class="dm-gift-amount-row">' +
-        '<span class="dm-gift-mp-label">MP</span>' +
-        '<input id="dm-gift-amount" class="dm-gift-amount" type="tel" inputmode="decimal" placeholder="0" oninput="dmGiftPreview(this.value)">' +
+      '<div class="dm-gift-recipient">' +
+        '<img class="dm-gift-av" src="' + (r.avatarUrl || '') + '" alt="" onerror="this.style.display=\'none\'">' +
+        '<div class="dm-gift-user-meta">' +
+          '<div class="dm-gift-to-label">Sending to</div>' +
+          '<div class="dm-gift-to">@' + escHtml(r.name) + '</div>' +
+        '</div>' +
+        '<div class="dm-gift-bal-pill" id="dm-gift-bal-pill">' +
+          '<span class="dm-gift-bal-label">Balance</span>' +
+          '<span class="dm-gift-bal-val" id="dm-gift-bal-val">…</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dm-gift-amount-block">' +
+        '<div class="dm-gift-currency">MP</div>' +
+        '<input id="dm-gift-amount" class="dm-gift-amount" type="text" inputmode="decimal" pattern="[0-9]*[.]?[0-9]*" placeholder="0" autocomplete="off" oninput="dmGiftPreview(this.value)">' +
       '</div>' +
       '<div class="dm-gift-quick">' +
         '<button type="button" class="dm-gift-chip" onclick="dmGiftQuick(0.5)">0.5</button>' +
         '<button type="button" class="dm-gift-chip" onclick="dmGiftQuick(1)">1</button>' +
         '<button type="button" class="dm-gift-chip" onclick="dmGiftQuick(5)">5</button>' +
         '<button type="button" class="dm-gift-chip" onclick="dmGiftQuick(10)">10</button>' +
+        '<button type="button" class="dm-gift-chip dm-gift-chip-max" onclick="dmGiftQuickMax()">Max</button>' +
       '</div>' +
-      '<div id="dm-gift-preview" class="dm-gift-preview">Enter amount</div>' +
-      '<input id="dm-gift-note" class="dm-gift-note" type="text" placeholder="Note (optional)" maxlength="80">' +
-      '<button id="dm-gift-btn" class="dm-gift-submit" onclick="confirmDMGift()" disabled>Send MP</button>' +
+      '<div id="dm-gift-preview" class="dm-gift-preview">Enter an amount</div>' +
+      '<input id="dm-gift-note" class="dm-gift-note" type="text" placeholder="Add a note (optional)" maxlength="80">' +
+      '<button id="dm-gift-btn" class="dm-gift-submit" onclick="confirmDMGift()" disabled>' +
+        '<span id="dm-gift-btn-label">Continue</span>' +
+      '</button>' +
+      '<div class="dm-gift-secure">Secured by MistyNote wallet</div>' +
     '</div>';
   modal.addEventListener('click', function(e) {
     if (e.target === modal) closeDMGiftModal();
   });
   document.body.appendChild(modal);
-  // Don't autofocus amount — avoids keyboard shoving sheet up; user taps field if needed
+
+  // Always pull live balance from wallets table before enabling send
+  (async function() {
+    try {
+      if (typeof syncWalletBalance === 'function') await syncWalletBalance();
+    } catch (e) {}
+    var bal = Number(walletState.points);
+    if (!isFinite(bal)) bal = 0;
+    walletState.points = bal;
+    var balEl = document.getElementById('dm-gift-bal-val');
+    if (balEl) balEl.textContent = 'MP ' + bal.toLocaleString('en-NG', { maximumFractionDigits: 4 });
+    var amt = document.getElementById('dm-gift-amount');
+    if (amt) {
+      setTimeout(function() { try { amt.focus(); } catch (e) {} }, 120);
+    }
+    dmGiftPreview((amt && amt.value) || '');
+  })();
 }
+
 function dmGiftQuick(n) {
   var el = document.getElementById('dm-gift-amount');
   if (!el) return;
   el.value = String(n);
   dmGiftPreview(el.value);
 }
+
+function dmGiftQuickMax() {
+  var bal = Number(walletState.points) || 0;
+  // leave a tiny buffer for float noise
+  var max = Math.max(0, Math.floor(bal * 10000) / 10000);
+  dmGiftQuick(max);
+}
+
 function dmGiftPreview(val) {
-  var pts  = parseFloat(val) || 0;
-  var prev = document.getElementById('dm-gift-preview');
-  var btn  = document.getElementById('dm-gift-btn');
-  if (!prev || !btn) return;
-  var bal  = walletState.points || 0;
-  if (pts <= 0) {
-    prev.textContent = 'Enter amount to gift';
-    btn.disabled = true; btn.style.opacity = '0.5';
-  } else if (pts > bal) {
-    prev.textContent = 'Not enough MistyPoints';
-    btn.disabled = true; btn.style.opacity = '0.5';
-  } else {
-    prev.textContent = 'Gifting MP ' + pts.toLocaleString('en-NG', {maximumFractionDigits:4}) + ' to ' + escHtml(walletState.selectedGiftRecipient.name);
-    btn.disabled = false; btn.style.opacity = '1';
+  var amount = parseFloat(String(val || '').replace(/,/g, '')) || 0;
+  var bal = Number(walletState.points);
+  if (!isFinite(bal)) bal = 0;
+  var preview = document.getElementById('dm-gift-preview');
+  var btn = document.getElementById('dm-gift-btn');
+  var btnLabel = document.getElementById('dm-gift-btn-label');
+  if (!preview || !btn) return;
+
+  if (amount <= 0) {
+    preview.textContent = 'Enter an amount';
+    preview.className = 'dm-gift-preview';
+    btn.disabled = true;
+    if (btnLabel) btnLabel.textContent = 'Continue';
+    return;
+  }
+  if (amount > bal + 1e-9) {
+    preview.textContent = 'Insufficient balance · You have MP ' + bal.toLocaleString('en-NG', { maximumFractionDigits: 4 });
+    preview.className = 'dm-gift-preview err';
+    btn.disabled = true;
+    if (btnLabel) btnLabel.textContent = 'Insufficient funds';
+    return;
+  }
+  preview.textContent = 'You will send MP ' + amount.toLocaleString('en-NG', { maximumFractionDigits: 4 });
+  preview.className = 'dm-gift-preview ok';
+  btn.disabled = false;
+  if (btnLabel) btnLabel.textContent = 'Send MP ' + amount.toLocaleString('en-NG', { maximumFractionDigits: 4 });
+}
+
+async function confirmDMGift() {
+  var amtEl = document.getElementById('dm-gift-amount');
+  var noteEl = document.getElementById('dm-gift-note');
+  var amount = parseFloat(String((amtEl && amtEl.value) || '').replace(/,/g, '')) || 0;
+  var note = noteEl ? noteEl.value.trim() : '';
+  var r = walletState.selectedGiftRecipient;
+  if (!r || amount <= 0) return;
+
+  // Fresh balance from server — never trust stale client cache alone
+  try {
+    if (typeof syncWalletBalance === 'function') await syncWalletBalance();
+  } catch (e) {}
+  var bal = Number(walletState.points) || 0;
+  if (amount > bal + 1e-9) {
+    showToast('Insufficient funds · Balance MP ' + bal.toLocaleString('en-NG', { maximumFractionDigits: 4 }));
+    dmGiftPreview(String(amount));
+    return;
+  }
+
+  var btn = document.getElementById('dm-gift-btn');
+  if (btn) { btn.disabled = true; }
+  var pinOk = true;
+  try {
+    if (typeof walletPinCheck === 'function') pinOk = await walletPinCheck();
+  } catch (e) { pinOk = true; }
+  if (!pinOk) {
+    if (btn) btn.disabled = false;
+    return;
+  }
+
+  closeDMGiftModal();
+  showToast('Sending MP ' + amount + '…');
+  try {
+    var res = await supabase.rpc('p2p_transfer_points', {
+      sender_id: currentUser.id,
+      recipient_id: r.id,
+      points: amount,
+      note: note,
+    });
+    if (res.error) throw res.error;
+    // Some RPCs return { success:false, error:'...' } without throwing
+    if (res.data && res.data.success === false) {
+      throw new Error(res.data.error || res.data.message || 'Transfer failed');
+    }
+    var ref = 'MN-' + Date.now().toString(36).toUpperCase();
+    walletState.points = Math.max(0, (Number(walletState.points) || 0) - amount);
+    if (typeof renderWalletBalance === 'function') renderWalletBalance();
+    showToast('Sent MP ' + amount + ' to @' + r.name);
+    try { if (typeof syncWalletBalance === 'function') syncWalletBalance(); } catch (e) {}
+    try { if (typeof refreshTransactionList === 'function') refreshTransactionList(); } catch (e) {}
+    if (typeof postGiftBubbleToDM === 'function') await postGiftBubbleToDM(r, amount, note, ref);
+    if (typeof sendGiftNotification === 'function') sendGiftNotification(r.id, amount, note, ref);
+  } catch (e) {
+    var msg = (e && (e.message || e.error_description || e.details)) || 'Gift failed';
+    if (/insufficient|balance|funds/i.test(String(msg))) {
+      showToast('Insufficient funds on server — refresh wallet');
+    } else {
+      showToast(String(msg).slice(0, 80) || 'Gift failed — try again');
+    }
+    console.error('DM gift error:', e);
   }
 }
+
 function closeDMGiftModal() {
   var m = document.getElementById('dm-gift-modal'); if (m) m.remove();
 }
