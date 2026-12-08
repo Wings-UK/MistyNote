@@ -925,8 +925,12 @@ async function loadChatMessages(convId) {
 
   msgsEl.innerHTML = '';
   if (!messages?.length) {
-    msgsEl.innerHTML = '';
-    renderStaticDemoChat(msgsEl);
+    msgsEl.innerHTML =
+      '<div class="chat-empty-state" id="chat-empty-state">' +
+        '<div class="chat-empty-icon" aria-hidden="true">💬</div>' +
+        '<div class="chat-empty-title">No messages yet</div>' +
+        '<div class="chat-empty-sub">Say hello or send MP — your conversation starts here.</div>' +
+      '</div>';
     return;
   }
   // Reverse so oldest is at top, newest at bottom
@@ -1499,9 +1503,21 @@ function buildMessageEl(msg, prevSenderId, opts) {
           (dur > 0 ? '<span class="chat-video-dur">' + chatFmtDuration(dur) + '</span>' : '') +
         '</div>' + (caption ? '<div class="chat-photo-caption">' + escHtml(caption) + '</div>' : '');
     }
-  } else if (type === 'gift' || type === 'mp_gift') {
-    bubble.className = 'chat-bubble';
-    bubble.innerHTML = `${replyQuoteHtml}🎁 ${escHtml(content || 'Sent MistyPoints')}`;
+  } else if (type === 'cash' || type === 'gift' || type === 'mp_gift') {
+    const cashEl = buildCashBubble(msg, isSent, timeStr);
+    if (isNewSender) {
+      cashEl.insertAdjacentHTML('afterbegin',
+        '<div class="chat-msg-label-row">' +
+          '<span class="chat-msg-label">' + escHtml(label) + '</span>' +
+          '<span class="chat-msg-time">' + timeStr + '</span>' +
+        '</div>'
+      );
+    }
+    row.appendChild(cashEl);
+    if (!opts.embed) {
+      try { attachTapPopup(row, msg); } catch (e) {}
+    }
+    return row;
   } else {
     const text = content;
     // 50px = single emoji only; 20px = emoji-only (no letters), any count; else normal
@@ -2154,50 +2170,47 @@ function buildOgCard(og, url, isSent, timeStr, isUrlOnly) {
     </div>`;
 }
 function buildCashBubble(msg, isSent, timeStr) {
-  var isMP     = msg.cash_currency === 'MP';
+  var isMP     = (msg.cash_currency === 'MP') || (msg.type === 'gift') || (msg.type === 'mp_gift') || !msg.cash_currency;
+  var rawAmt   = Number(msg.cash_amount || 0);
   var amount   = isMP
-    ? 'MP\u00a0' + Number(msg.cash_amount || 0).toLocaleString('en-NG', {maximumFractionDigits:4})
-    : '\u20a6' + Number(msg.cash_amount || 0).toLocaleString();
+    ? 'MP ' + rawAmt.toLocaleString('en-NG', { maximumFractionDigits: 4 })
+    : '\u20a6' + rawAmt.toLocaleString();
   var ref      = msg.cash_ref || '';
-  var shortRef = ref ? ref.slice(0, 12) : '';
+  var shortRef = ref ? String(ref).slice(0, 14) : '';
   var note     = msg.cash_note || msg.content || '';
-  var status   = msg.cash_status;
-  var statusLabel = status === 'delivered' ? '\u2713 Delivered'
+  var status   = msg.cash_status || 'delivered';
+  var statusLabel = status === 'delivered' ? 'Delivered'
     : status === 'held'     ? 'Held in escrow'
-    : status === 'released' ? 'Released \u2713'
+    : status === 'released' ? 'Released'
     : status === 'refunded' ? 'Refunded'
-    : '\u2713 Delivered';
+    : 'Delivered';
+  var title = isSent ? 'You sent' : 'You received';
   var div = document.createElement('div');
-  div.className = 'chat-mp-bubble' + (isSent ? ' sent' : ' recv');
+  div.className = 'chat-mp-bubble ' + (isSent ? 'sent' : 'recv');
+  div.setAttribute('data-msg-type', 'cash');
   div.innerHTML =
-    '<div class="chat-mp-glow"></div>' +
     '<div class="chat-mp-inner">' +
-      '<div class="chat-mp-label">' +
-        (isMP
-          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><polyline points="20 12 20 22 4 22 4 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="7" width="20" height="5" rx="1" stroke="currentColor" stroke-width="2.2"/><line x1="12" y1="22" x2="12" y2="7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7z" stroke="currentColor" stroke-width="2"/><path d="M12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z" stroke="currentColor" stroke-width="2"/></svg>'
-          : '\uD83D\uDCB8') +
-        (isSent ? ' MistyPoints Sent' : ' MistyPoints Received') +
+      '<div class="chat-mp-top">' +
+        '<div class="chat-mp-icon" aria-hidden="true">' +
+          '<svg width="22" height="22" viewBox="0 0 24 24" fill="none">' +
+            '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '</svg>' +
+        '</div>' +
+        '<div class="chat-mp-label">' + title + '</div>' +
       '</div>' +
       '<div class="chat-mp-amount">' + amount + '</div>' +
       (note ? '<div class="chat-mp-note">' + escHtml(note) + '</div>' : '') +
       '<div class="chat-mp-footer">' +
-        '<div class="chat-mp-status">' +
-          '<svg width="10" height="10" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>' +
+        '<span class="chat-mp-status">' +
+          '<svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg> ' +
           statusLabel +
-        '</div>' +
-        (shortRef ? '<div class="chat-mp-ref" onclick="chatCopyRef(this.dataset.ref)" data-ref="' + escHtml(ref) + '" title="Tap to copy reference">' + shortRef + '</div>' : '') +
+        '</span>' +
+        (shortRef ? '<span class="chat-mp-ref" onclick="event.stopPropagation();chatCopyRef(this.dataset.ref)" data-ref="' + escHtml(ref) + '">' + escHtml(shortRef) + '</span>' : '') +
       '</div>' +
-      '<div class="chat-mp-time">' + timeStr + '</div>' +
     '</div>';
-  // Long press → share receipt
-  var pressTimer;
-  div.addEventListener('touchstart', function() {
-    pressTimer = setTimeout(function() { chatShareReceipt(msg); }, 600);
-  });
-  div.addEventListener('touchend', function() { clearTimeout(pressTimer); });
-  div.addEventListener('touchmove', function() { clearTimeout(pressTimer); });
   return div;
 }
+
 function chatCopyRef(ref) {
   if (navigator.clipboard) {
     navigator.clipboard.writeText(ref).then(function() {
@@ -3785,7 +3798,7 @@ async function confirmDMGift() {
     showToast('✓ Gifted MP ' + amount + ' to ' + r.name);
     syncWalletBalance();
     refreshTransactionList();
-    if (typeof postGiftBubbleToDM === 'function') postGiftBubbleToDM(r, amount, note, ref);
+    if (typeof postGiftBubbleToDM === 'function') await postGiftBubbleToDM(r, amount, note, ref);
     if (typeof sendGiftNotification === 'function') sendGiftNotification(r.id, amount, note, ref);
   } catch (e) {
     showToast('Gift failed — please try again');
