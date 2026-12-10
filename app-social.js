@@ -1044,10 +1044,14 @@ async function showUserProfile(userId, tapEl) {
             <img class="prf-avatar" src="${escHtml(profile.avatar || `https://api.dicebear.com/7.x/adventurer/svg?seed=${escHtml(profile.id)}`)}" onerror="this.src='https://api.dicebear.com/7.x/adventurer/svg?seed=${escHtml(profile.id)}'" alt="">
           </div>
           <div class="prf-avatar-action-btns">
+            ${(typeof isAccountRestricted === 'function' && isAccountRestricted(profile)) ? `
+            <button class="prf-btn prf-btn-following" disabled style="opacity:0.55">Restricted</button>
+            ` : `
             <button class="prf-btn prf-btn-icon" onclick="openDM('${userId}')">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
             </button>
             <button class="prf-btn ${isFollowing ? 'prf-btn-following' : 'prf-btn-primary'}" id="follow-btn-${userId}" onclick="toggleFollow('${userId}',this)">${isFollowing ? 'Following' : 'Follow'}</button>
+            `}
           </div>
         </div>
         <!-- IDENTITY -->
@@ -1056,6 +1060,7 @@ async function showUserProfile(userId, tapEl) {
             <h1 class="prf-name">${escHtml(profile.username || 'User')}</h1>
             ${verifiedBadgeHtml(profile, 20)}
           </div>
+          ${typeof isAccountRestricted === 'function' && isAccountRestricted(profile) ? `<div class="prf-restricted-banner">${escHtml(typeof accountRestrictionMessage === 'function' ? accountRestrictionMessage(profile) : 'This account is restricted.')}</div>` : ''}
           ${profile.bio ? `<p class="prf-bio">${escHtml(profile.bio)}</p>` : ''}
           ${profile.location ? `<p class="prf-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="vertical-align:-1px;margin-right:3px"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/></svg>${escHtml(profile.location)}</p>` : ''}
           ${getMomentBanner(userId)}
@@ -3198,6 +3203,11 @@ function _cAutoGrow(ta) {
 }
 // ── Submit ─────────────────────────────────────────────────────
 async function _cSubmit() {
+  if (typeof isAccountRestricted === 'function' && isAccountRestricted(typeof currentProfile !== 'undefined' ? currentProfile : null)) {
+    showToast(typeof accountRestrictionMessage === 'function' ? accountRestrictionMessage(currentProfile) : 'Your account is restricted');
+    return;
+  }
+
   const ta = document.getElementById('mnc-textarea');
   if (!ta || _c.busy || !currentUser) return;
   const text = ta.value.trim();
