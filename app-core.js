@@ -799,6 +799,95 @@ window.addEventListener('supabase-ready', init);
 
 // ── INIT ──────────────────────────────────────────────────
 
+
+/** True if user is deactivated or suspended (active ban). */
+function isAccountRestricted(u) {
+  if (!u) return false;
+  if (u.is_deactivated === true) return true;
+  if (u.is_suspended !== true) return false;
+  if (!u.suspended_until) return true; // permanent
+  try {
+    return new Date(u.suspended_until).getTime() > Date.now();
+  } catch (e) {
+    return true;
+  }
+}
+
+function accountRestrictionMessage(u) {
+  if (!u) return 'This account is restricted.';
+  if (u.is_deactivated) return 'This account has been deactivated.';
+  if (u.is_suspended) {
+    if (u.suspended_until) {
+      try {
+        const d = new Date(u.suspended_until);
+        return 'This account is suspended until ' + d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
+          (u.suspension_reason ? ' · ' + u.suspension_reason : '');
+      } catch (e) {}
+    }
+    return 'This account is suspended' + (u.suspension_reason ? ' · ' + u.suspension_reason : '.');
+  }
+  return 'This account is restricted.';
+}
+
+function showAccountRestrictedScreen(profile) {
+  try {
+    document.getElementById('app')?.classList.add('hidden');
+    document.getElementById('auth-screen')?.style && (document.getElementById('auth-screen').style.display = 'none');
+  } catch (e) {}
+  let el = document.getElementById('account-restricted-screen');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'account-restricted-screen';
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#0a0612;color:#fff;display:flex;align-items:center;justify-content:center;padding:28px;font-family:var(--font,system-ui)';
+    document.body.appendChild(el);
+  }
+  const msg = accountRestrictionMessage(profile);
+  el.innerHTML =
+    '<div style="max-width:360px;text-align:center">' +
+      '<div style="width:64px;height:64px;border-radius:18px;margin:0 auto 18px;background:rgba(251,113,133,0.15);display:flex;align-items:center;justify-content:center;font-size:28px">🚫</div>' +
+      '<div style="font-size:22px;font-weight:800;letter-spacing:-0.4px;margin-bottom:10px">Account restricted</div>' +
+      '<div style="font-size:14px;line-height:1.5;color:rgba(255,255,255,0.65);margin-bottom:22px">' + (typeof escHtml === 'function' ? escHtml(msg) : msg) + '</div>' +
+      '<button type="button" id="restricted-signout-btn" style="width:100%;padding:14px;border:none;border-radius:14px;background:linear-gradient(135deg,#7c3aed,#6C47FF);color:#fff;font-weight:800;font-size:15px">Sign out</button>' +
+      '<div style="margin-top:14px;font-size:12px;color:rgba(255,255,255,0.35)">Contact support@mistynote.com if you believe this is a mistake.</div>' +
+    '</div>';
+  el.style.display = 'flex';
+  document.getElementById('restricted-signout-btn')?.addEventListener('click', async function() {
+    try { await supabase.auth.signOut(); } catch (e) {}
+    location.reload();
+  });
+}
+
+async function enforceOwnAccountStatus() {
+  if (!currentUser) return false;
+  let p = currentProfile;
+  if (!p || p.is_suspended == null) {
+    try {
+      const { data } = await supabase.from('users')
+        .select('id,username,is_suspended,suspended_until,suspension_reason,is_deactivated,warn_count,last_warn_message')
+        .eq('id', currentUser.id).maybeSingle();
+      if (data) {
+        p = data;
+        if (currentProfile) Object.assign(currentProfile, data);
+        else currentProfile = data;
+      }
+    } catch (e) {}
+  }
+  if (isAccountRestricted(p)) {
+    showAccountRestrictedScreen(p);
+    try { await supabase.auth.signOut(); } catch (e) {}
+    return true;
+  }
+  // Soft warning banner once per session
+  if (p && p.warn_count > 0 && p.last_warn_message && !window._warnShown) {
+    window._warnShown = true;
+    try {
+      showToast('Warning: ' + String(p.last_warn_message).slice(0, 100));
+    } catch (e) {}
+  }
+  return false;
+}
+
+
 async function init() {
 
   try {
