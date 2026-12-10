@@ -12576,3 +12576,15 @@ body.desktop-blocked #username-picker {
   letter-spacing: 0.02em;
 }
 
+
+.prf-restricted-banner {
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(251, 113, 133, 0.12);
+  border: 1px solid rgba(251, 113, 133, 0.28);
+  color: #fb7185;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
