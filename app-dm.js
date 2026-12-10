@@ -479,13 +479,21 @@ window.addEventListener('supabase-ready', () => {
 async function openDM(userId) {
   if (!currentUser) { showToast('Sign in to send messages'); return; }
   if (userId === currentUser.id) { showToast("You can't message yourself"); return; }
-  // Get user profile
+  // Own account restricted?
+  if (typeof isAccountRestricted === 'function' && isAccountRestricted(typeof currentProfile !== 'undefined' ? currentProfile : null)) {
+    showToast('Your account is restricted');
+    return;
+  }
   const { data: user } = await supabase
     .from('users')
-    .select('id,username,avatar,bio,location')
+    .select('id,username,avatar,bio,location,is_suspended,suspended_until,suspension_reason,is_deactivated')
     .eq('id', userId)
     .maybeSingle();
   if (!user) { showToast('User not found'); return; }
+  if (typeof isAccountRestricted === 'function' && isAccountRestricted(user)) {
+    showToast(typeof accountRestrictionMessage === 'function' ? accountRestrictionMessage(user) : 'This account is restricted');
+    return;
+  }
   const convId = await msgGetOrCreateConversation(userId);
   if (!convId) { showToast('Could not open chat'); return; }
   openChat(convId, user);
