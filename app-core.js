@@ -803,8 +803,9 @@ window.addEventListener('supabase-ready', init);
 /** True if user is deactivated or suspended (active ban). */
 function isAccountRestricted(u) {
   if (!u) return false;
-  if (u.is_deactivated === true) return true;
-  if (u.is_suspended !== true) return false;
+  const truthy = (v) => v === true || v === 'true' || v === 1 || v === '1' || v === 't' || v === 'yes';
+  if (truthy(u.is_deactivated)) return true;
+  if (!truthy(u.is_suspended)) return false;
   if (!u.suspended_until) return true; // permanent
   try {
     return new Date(u.suspended_until).getTime() > Date.now();
@@ -831,8 +832,14 @@ function accountRestrictionMessage(u) {
 
 function showAccountRestrictedScreen(profile) {
   try {
-    document.getElementById('app')?.classList.add('hidden');
-    document.getElementById('auth-screen')?.style && (document.getElementById('auth-screen').style.display = 'none');
+    const app = document.getElementById('app');
+    if (app) { app.classList.add('hidden'); app.style.display = 'none'; }
+    const auth = document.getElementById('auth-screen');
+    if (auth) auth.style.display = 'none';
+    // Hide any other shells
+    document.querySelectorAll('.page, #main-app, #app-shell').forEach(function(el) {
+      try { el.style.display = 'none'; } catch (e) {}
+    });
   } catch (e) {}
   let el = document.getElementById('account-restricted-screen');
   if (!el) {
@@ -859,30 +866,45 @@ function showAccountRestrictedScreen(profile) {
 
 async function enforceOwnAccountStatus() {
   if (!currentUser) return false;
-  let p = currentProfile;
-  if (!p || p.is_suspended == null) {
-    try {
-      const { data } = await supabase.from('users')
-        .select('id,username,is_suspended,suspended_until,suspension_reason,is_deactivated,warn_count,last_warn_message')
-        .eq('id', currentUser.id).maybeSingle();
-      if (data) {
-        p = data;
-        if (currentProfile) Object.assign(currentProfile, data);
-        else currentProfile = data;
-      }
-    } catch (e) {}
+  let p = null;
+  try {
+    // Always re-fetch restriction columns — never trust a stale currentProfile
+    const { data, error } = await supabase
+      .from('users')
+      .select('id, username, is_suspended, suspended_until, suspension_reason, is_deactivated, warn_count, last_warn_message')
+      .eq('id', currentUser.id)
+      .maybeSingle();
+    if (error) {
+      console.warn('[restrict] fetch error', error.message || error);
+    }
+    p = data;
+    if (data) {
+      if (typeof currentProfile === 'object' && currentProfile) Object.assign(currentProfile, data);
+      else currentProfile = data;
+    }
+  } catch (e) {
+    console.warn('[restrict]', e);
   }
+  // Fallback to currentProfile if select failed
+  if (!p) p = (typeof currentProfile !== 'undefined') ? currentProfile : null;
+
+  console.log('[restrict] check', {
+    id: currentUser.id,
+    is_suspended: p && p.is_suspended,
+    is_deactivated: p && p.is_deactivated,
+    suspended_until: p && p.suspended_until,
+  });
+
   if (isAccountRestricted(p)) {
     showAccountRestrictedScreen(p);
     try { await supabase.auth.signOut(); } catch (e) {}
+    currentUser = null;
+    currentProfile = null;
     return true;
   }
-  // Soft warning banner once per session
-  if (p && p.warn_count > 0 && p.last_warn_message && !window._warnShown) {
+  if (p && Number(p.warn_count) > 0 && p.last_warn_message && !window._warnShown) {
     window._warnShown = true;
-    try {
-      showToast('Warning: ' + String(p.last_warn_message).slice(0, 100));
-    } catch (e) {}
+    try { showToast('Warning: ' + String(p.last_warn_message).slice(0, 120)); } catch (e) {}
   }
   return false;
 }
@@ -916,6 +938,7 @@ async function init() {
 
     }
 
+    if (await enforceOwnAccountStatus()) return;
     await bootApp();
 
   } catch (e) {
@@ -1369,6 +1392,10 @@ function startMktCountdown() {
 }
 
 async function bootApp() {
+  // HARD GATE: suspended / deactivated users never enter the app
+  if (currentUser && await enforceOwnAccountStatus()) {
+    return;
+  }
 
   document.getElementById('auth-screen').style.display = 'none';
 
@@ -1433,6 +1460,7 @@ async function bootApp() {
   }
 
   await loadMyProfile();
+  if (await enforceOwnAccountStatus()) return;
 
   updateNavAvatar();
 
@@ -2761,6 +2789,8 @@ async function handleAuth() {
       if (error) throw error;
 
       currentUser = data.user;
+
+      if (await enforceOwnAccountStatus()) return;
 
       await bootApp();
 
