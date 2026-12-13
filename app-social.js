@@ -1504,7 +1504,7 @@ async function loadExploreFeed(list, PER_PAGE) {
       // Media bonus (social commerce tilt)
       const hasMedia = !!(p.image || p.video);
       const mediaBonus = hasMedia ? 12 : 0;
-      // Phase 1: interest match boost (Explore personalisation)
+      // Phase 2: interest match + cold-start + time decay
       let interestBonus = 0;
       try {
         const uInts = (currentProfile && Array.isArray(currentProfile.interests))
@@ -1520,8 +1520,16 @@ async function loadExploreFeed(list, PER_PAGE) {
           let matches = 0;
           pInts.forEach(function(x) { if (uSet.has(String(x))) matches++; });
           if (matches > 0) {
-            // Strong boost: primary personalisation signal
-            interestBonus = 55 + Math.min(30, matches * 12);
+            // Base match strength
+            let base = 70 + Math.min(40, matches * 15);
+            // Cold start: few follows → lean harder on interests
+            const followN = (followingIds && followingIds.length) ? followingIds.length : 0;
+            if (followN < 5) base += 45;
+            else if (followN < 15) base += 22;
+            // Time decay on interest signal (fresh matches win)
+            let decay = 1;
+            if (ageHours > 24) decay = Math.max(0.35, 1 - (ageHours - 24) / 168);
+            interestBonus = base * decay;
           }
         }
       } catch (e) {}
@@ -1556,6 +1564,31 @@ async function loadExploreFeed(list, PER_PAGE) {
       seen.add(p.id);
       return true;
     });
+    // Phase 2 diversity: avoid long runs of the same primary interest
+    (function diversify() {
+      if (ranked.length < 4) return;
+      const out = [];
+      const rest = ranked.slice();
+      let lastKey = null;
+      let streak = 0;
+      while (rest.length) {
+        let pick = 0;
+        if (lastKey != null && streak >= 2) {
+          for (let i = 0; i < rest.length; i++) {
+            const ints = Array.isArray(rest[i].interests) ? rest[i].interests : [];
+            const key = ints[0] || ('user:' + rest[i].user_id);
+            if (key !== lastKey) { pick = i; break; }
+          }
+        }
+        const p = rest.splice(pick, 1)[0];
+        const ints = Array.isArray(p.interests) ? p.interests : [];
+        const key = ints[0] || ('user:' + p.user_id);
+        if (key === lastKey) streak++;
+        else { lastKey = key; streak = 1; }
+        out.push(p);
+      }
+      ranked = out;
+    })();
     const page = ranked.slice(feedOffset, feedOffset + PER_PAGE);
     if (page.length === 0) {
       feedExhausted = true;
@@ -1734,6 +1767,53 @@ function initFeedTabBar() {
   // Expose reset so navTo can call it
   document.addEventListener('feedTabActivated', resetChrome);
 })();
+
+/** Linkify post/comment text: @mentions + http(s) + www. links (tappable). */
+function linkifyText(text) {
+  if (text == null || text === '') return '';
+  text = String(text);
+  text = text.replace(
+    /https?:\/\/(?:www\.)?mistynote\.[^\s/]+\/profile\/([a-zA-Z0-9_]+)/gi,
+    function(_, username) { return '@' + username; }
+  );
+  const escaped = (typeof escHtml === 'function' ? escHtml(text) : String(text)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'))
+    .replace(/\r\n|\n|\r/g, '<br>');
+  let result = escaped.replace(
+    /@([a-zA-Z0-9_]+)/g,
+    function(_, username) {
+      return '<span class="mention-link" data-username="' + username +
+        '" onclick="event.stopPropagation();event.preventDefault();typeof handleMentionTap===\'function\'&&handleMentionTap(\'' +
+        username + '\')">@' + username + '</span>';
+    }
+  );
+  result = result.replace(
+    /(?:https?:\/\/|www\.)[^\s<]+/gi,
+    function(raw) {
+      let trail = '';
+      let url = raw.replace(/&amp;/g, '&');
+      while (/[.,)!?;:\]]+$/.test(url)) {
+        trail = url.slice(-1) + trail;
+        url = url.slice(0, -1);
+      }
+      let href = url;
+      if (/^www\./i.test(href)) href = 'https://' + href;
+      try {
+        const parsed = new URL(href);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return raw;
+      } catch (e) {
+        return raw;
+      }
+      const safeHref = href.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const label = (typeof escHtml === 'function' ? escHtml(url) : url);
+      return '<a href="' + safeHref + '" target="_blank" rel="noopener noreferrer nofollow" class="post-link" onclick="event.stopPropagation()">' +
+        label + '</a>' + trail;
+    }
+  );
+  return result;
+}
+window.linkifyText = linkifyText;
+
 function createFeedPost(p, isProfilePage = false, viewingUserId = null) {
   // NOTE: do NOT seed LikeStore here — the DOM element doesn't exist yet.
   // Seeding happens in renderPrfPosts / feed loader AFTER appendChild.
@@ -1954,7 +2034,7 @@ function createFeedPost(p, isProfilePage = false, viewingUserId = null) {
     }
     if (e.target.closest('.reer')) {
       const tired = e.target.closest('.tired');
-      if (tired) { tired.innerHTML = escHtml(text); e.stopPropagation(); return; }
+      if (tired) { tired.innerHTML = (typeof linkifyText === 'function' ? linkifyText(text) : escHtml(text)); e.stopPropagation(); return; }
     }
     // Block navigation for any interactive element
     if (e.target.closest('.mention-link')) {
@@ -3221,7 +3301,8 @@ function _cSync() {
   const hasMedia  = !!_c.file || _c.files.length > 0;
   const hasQuote  = !!_c.repostId;
   const underLimit = ta.value.length <= 2000;
-  const ok = (hasText || hasMedia || hasQuote) && underLimit;
+  const hasTopic  = !!( _c.interests && _c.interests.length );
+  const ok = (hasText || hasMedia || hasQuote) && underLimit && hasTopic;
   btn.disabled = !ok;
   btn.classList.toggle('mnc-post-ready', ok);
 }
@@ -3258,6 +3339,7 @@ function _cRenderInterestChips() {
       }
       _c.interests = Array.from(set);
       _cRenderInterestChips();
+      if (typeof _cSync === 'function') _cSync();
     });
   });
 }
@@ -3371,8 +3453,13 @@ async function _cSubmit() {
     // STEP 5: Insert post row
     console.log('[upload] inserting post...', { imageUrl, videoUrl, imagesArr });
     let postInterests = Array.isArray(_c.interests) ? _c.interests.slice(0, 3) : [];
+    // Topics are required from the composer; keyword infer only fills gaps for ranking of old posts
     if (!postInterests.length) {
-      postInterests = _cInferInterestsFromText(text);
+      showToast('Pick at least 1 topic for your post');
+      _c.busy = false;
+      const btn2 = document.getElementById('mnc-post-btn');
+      if (btn2) { btn2.disabled = false; btn2.textContent = 'Post'; }
+      return;
     }
     const { data: post, error: postErr } = await supabase
       .from('posts')
