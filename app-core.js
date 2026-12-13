@@ -1515,44 +1515,36 @@ let isSignup = false;
 // ══════════════════════════════════════════
 
 const OB_INTERESTS = [
-
   { emoji: '\u{1F5F3}', name: 'Politics' },
-
   { emoji: '\u{1F3B5}', name: 'Afrobeats' },
-
   { emoji: '\u{1F3E0}', name: 'BBNaija' },
-
   { emoji: '\u{1F3AC}', name: 'Nollywood' },
-
   { emoji: '\u{1F457}', name: 'Fashion' },
-
   { emoji: '\u{1F372}', name: 'Food & Recipes' },
-
   { emoji: '\u{1F4B0}', name: 'Business & Money' },
-
   { emoji: '\u{1F484}', name: 'Beauty & Skincare' },
-
   { emoji: '\u{1F4F1}', name: 'Tech & Gadgets' },
-
   { emoji: '\u{26BD}', name: 'Sports & Football' },
-
   { emoji: '\u{1F602}', name: 'Comedy & Skits' },
-
   { emoji: '\u{1F4AA}', name: 'Fitness & Wellness' },
-
   { emoji: '\u2708\uFE0F', name: 'Travel & Lifestyle' },
-
   { emoji: '\u{1F3A8}', name: 'Art & Creativity' },
-
   { emoji: '\u{1F3AE}', name: 'Gaming' },
-
   { emoji: '\u{1F4C8}', name: 'Crypto & Finance' },
-
   { emoji: '\u{1F495}', name: 'Relationships' },
-
   { emoji: '\u{1F4DA}', name: 'Education' },
-
+  { emoji: '\u{271D}\uFE0F', name: 'Christianity' },
+  { emoji: '\u{1F54C}', name: 'Islam' },
 ];
+
+/** Shared interest catalog for onboarding + post tagging + ranking */
+function getInterestCatalog() {
+  return (typeof OB_INTERESTS !== 'undefined' && OB_INTERESTS) ? OB_INTERESTS : [];
+}
+function interestNames() {
+  return getInterestCatalog().map(function(i) { return i.name; });
+}
+
 
 let obCurrentStep = 1;
 
