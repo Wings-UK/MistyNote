@@ -535,7 +535,7 @@ async function renderMyProfile() {
   if (!profile) return;
   const [postsRes, likedRes, savedRes] = await Promise.all([
     supabase.from('posts')
-      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
+      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,
                user:users(id,username,avatar,location,is_verified,verified_until),
                reposted_post:reposted_post_id(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .eq('user_id', currentUser.id)
@@ -549,7 +549,7 @@ async function renderMyProfile() {
       .order('created_at', { ascending: false })
       .limit(60),
     supabase.from('saved_posts')
-      .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
+      .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,
                user:users(id,username,avatar,is_verified,verified_until),
                reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)))`)
       .eq('user_id', currentUser.id)
@@ -965,7 +965,7 @@ async function renderPrfSaved(containerId) {
   if (!c) return;
   if (!currentUser) { c.innerHTML = '<div class="prf-empty"><p>Sign in to see saved posts</p></div>'; return; }
   const { data, error } = await supabase.from('saved_posts')
-    .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,user:users(id,username,avatar,is_verified,verified_until),reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)))`)
+    .select(`post:posts(id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,user:users(id,username,avatar,is_verified,verified_until),reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)))`)
     .eq('user_id', currentUser.id)
     .order('created_at', { ascending: false })
     .limit(60);
@@ -1016,7 +1016,7 @@ async function showUserProfile(userId, tapEl) {
     if (!profile) { body.innerHTML = '<div class="empty-state"><p>User not found</p></div>'; return; }
     pushRoute('/profile/' + profile.username);
     const { data: posts } = await supabase.from('posts')
-      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
+      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,
                user:users(id,username,avatar,location,is_verified,verified_until),
                reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .eq('user_id', userId)
@@ -1358,7 +1358,7 @@ async function loadFollowingFeed(list, PER_PAGE) {
     }
     const { data: posts, error } = await supabase
       .from('posts')
-      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
+      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,
                user:users(id,username,avatar,is_verified,verified_until),
                reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),
                comments(count)`)
@@ -1381,7 +1381,7 @@ async function loadFollowingFeed(list, PER_PAGE) {
 // ── EXPLORE / FOR YOU FEED ── more like X For You (2025 style)
 async function loadExploreFeed(list, PER_PAGE) {
   try {
-    const SELECT = `id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
+    const SELECT = `id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,
       user:users(id,username,avatar,location,is_verified,verified_until),
       reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),
       comments(count)`;
@@ -1504,8 +1504,29 @@ async function loadExploreFeed(list, PER_PAGE) {
       // Media bonus (social commerce tilt)
       const hasMedia = !!(p.image || p.video);
       const mediaBonus = hasMedia ? 12 : 0;
+      // Phase 1: interest match boost (Explore personalisation)
+      let interestBonus = 0;
+      try {
+        const uInts = (currentProfile && Array.isArray(currentProfile.interests))
+          ? currentProfile.interests
+          : [];
+        if (uInts.length) {
+          let pInts = Array.isArray(p.interests) ? p.interests : [];
+          if (!pInts.length && p.content) {
+            pInts = (typeof _cInferInterestsFromText === 'function')
+              ? _cInferInterestsFromText(p.content) : [];
+          }
+          const uSet = new Set(uInts.map(String));
+          let matches = 0;
+          pInts.forEach(function(x) { if (uSet.has(String(x))) matches++; });
+          if (matches > 0) {
+            // Strong boost: primary personalisation signal
+            interestBonus = 55 + Math.min(30, matches * 12);
+          }
+        }
+      } catch (e) {}
       // Final score
-      return (recency * 100) + graphBonus + velocityBonus + engagement * 0.8 + mediaBonus;
+      return (recency * 100) + graphBonus + velocityBonus + engagement * 0.8 + mediaBonus + interestBonus;
     }
     // ── Build pool ──────────────────────────────────────────
     const pool = new Map(); // post.id → {post, score}
@@ -2710,6 +2731,7 @@ const _c = {
   repostId: null,     // post id being quoted
   repostBtn: null,    // the repost button el
   busy: false,        // upload in progress
+  interests: [],      // 0–3 canonical interest names (Phase 1)
 };
 const _C_MAX_IMAGES = 6;
 // ── Open ───────────────────────────────────────────────────────
@@ -2741,7 +2763,11 @@ function openComposer() {
           autocorrect="on"
           spellcheck="true"
         ></textarea>
-        <div class="mnc-media-wrap" id="mnc-media-wrap" style="display:none">
+                <div class="mnc-interests" id="mnc-interests">
+          <div class="mnc-interests-label">Topic <span>(optional · up to 3)</span></div>
+          <div class="mnc-interest-chips" id="mnc-interest-chips"></div>
+        </div>
+<div class="mnc-media-wrap" id="mnc-media-wrap" style="display:none">
           <img  id="mnc-img"   class="mnc-preview-img" style="display:none" alt="">
           <video id="mnc-vid"  class="mnc-preview-vid" controls playsinline style="display:none"></video>
           <button class="mnc-remove-media" id="mnc-remove-media" aria-label="Remove">
@@ -2835,6 +2861,7 @@ function _cWire(root) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') _cSubmit();
   });
   // Buttons
+  _cRenderInterestChips();
   postBtn.addEventListener('click', _cSubmit);
   scrim.addEventListener('click', closeComposer);
   xBtn.addEventListener('click', closeComposer);
@@ -3203,6 +3230,71 @@ function _cAutoGrow(ta) {
   ta.style.height = Math.min(ta.scrollHeight, 260) + 'px';
 }
 // ── Submit ─────────────────────────────────────────────────────
+
+// ── Phase 1: interest chips on composer ─────────────────────
+function _cRenderInterestChips() {
+  const wrap = document.getElementById('mnc-interest-chips');
+  if (!wrap) return;
+  const catalog = (typeof getInterestCatalog === 'function') ? getInterestCatalog()
+    : (typeof OB_INTERESTS !== 'undefined' ? OB_INTERESTS : []);
+  if (!catalog.length) { wrap.innerHTML = ''; return; }
+  const selected = new Set(_c.interests || []);
+  wrap.innerHTML = catalog.map(function(it) {
+    const on = selected.has(it.name);
+    return '<button type="button" class="mnc-interest-chip' + (on ? ' on' : '') + '" data-interest="' +
+      String(it.name).replace(/"/g, '&quot;') + '">' +
+      '<span class="mnc-ic-emoji">' + (it.emoji || '') + '</span>' +
+      '<span class="mnc-ic-name">' + (it.name || '') + '</span></button>';
+  }).join('');
+  wrap.querySelectorAll('.mnc-interest-chip').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const name = btn.getAttribute('data-interest');
+      if (!name) return;
+      const set = new Set(_c.interests || []);
+      if (set.has(name)) set.delete(name);
+      else {
+        if (set.size >= 3) { showToast('Max 3 topics'); return; }
+        set.add(name);
+      }
+      _c.interests = Array.from(set);
+      _cRenderInterestChips();
+    });
+  });
+}
+function _cInferInterestsFromText(text) {
+  // Lightweight keyword fallback when author picks no tags
+  const t = String(text || '').toLowerCase();
+  if (!t) return [];
+  const rules = [
+    ['Christianity', ['jesus', 'church', 'pastor', 'bible', 'gospel', 'prayer', 'christian', 'christ ']],
+    ['Islam', ['allah', 'mosque', 'quran', 'ramadan', 'muslim', 'islam', 'salah', 'jummah']],
+    ['Sports & Football', ['football', 'match', 'premier league', 'afcon', 'super eagles', 'goal', 'chelsea', 'arsenal', 'madrid']],
+    ['Food & Recipes', ['recipe', 'jollof', 'cooking', 'kitchen', 'food', 'suya', 'egusi']],
+    ['Fashion', ['fashion', 'outfit', 'style', 'ankara', 'asooke', 'wardrobe']],
+    ['Tech & Gadgets', ['iphone', 'android', 'gadget', 'software', 'ai ', 'startup', 'coding']],
+    ['Crypto & Finance', ['crypto', 'bitcoin', 'btc', 'eth', 'naira', 'investment']],
+    ['Politics', ['election', 'president', 'senator', 'tinubu', 'politics', 'government']],
+    ['Comedy & Skits', ['skit', 'comedy', 'funny', 'lol']],
+    ['Afrobeats', ['afrobeats', 'wizzkid', 'burna', 'davido', 'music video']],
+    ['BBNaija', ['bbnaija', 'big brother']],
+    ['Nollywood', ['nollywood', 'movie', 'film']],
+    ['Beauty & Skincare', ['skincare', 'makeup', 'beauty']],
+    ['Fitness & Wellness', ['gym', 'workout', 'fitness']],
+    ['Gaming', ['gaming', 'playstation', 'xbox', 'fortnite']],
+    ['Relationships', ['relationship', 'dating', 'marriage']],
+    ['Education', ['exam', 'university', 'school', 'scholarship']],
+    ['Business & Money', ['business', 'hustle', 'sales', 'profit']],
+  ];
+  const hits = [];
+  for (let i = 0; i < rules.length && hits.length < 3; i++) {
+    const name = rules[i][0];
+    const kws = rules[i][1];
+    if (kws.some(function(k) { return t.indexOf(k) >= 0; })) hits.push(name);
+  }
+  return hits;
+}
+
+
 async function _cSubmit() {
   if (typeof isAccountRestricted === 'function' && isAccountRestricted(typeof currentProfile !== 'undefined' ? currentProfile : null)) {
     showToast(typeof accountRestrictionMessage === 'function' ? accountRestrictionMessage(currentProfile) : 'Your account is restricted');
@@ -3278,6 +3370,10 @@ async function _cSubmit() {
     }
     // STEP 5: Insert post row
     console.log('[upload] inserting post...', { imageUrl, videoUrl, imagesArr });
+    let postInterests = Array.isArray(_c.interests) ? _c.interests.slice(0, 3) : [];
+    if (!postInterests.length) {
+      postInterests = _cInferInterestsFromText(text);
+    }
     const { data: post, error: postErr } = await supabase
       .from('posts')
       .insert({
@@ -3287,8 +3383,9 @@ async function _cSubmit() {
         video:            videoUrl,
         images:           imagesArr.length > 1 ? imagesArr : [],
         reposted_post_id: _c.repostId || null,
+        interests:        postInterests,
       })
-      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
+      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,
                user:users(id,username,avatar,location,is_verified,verified_until),
                reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .single();
@@ -3297,6 +3394,8 @@ async function _cSubmit() {
       throw new Error('DB error: ' + (postErr.message || postErr.code || 'unknown'));
     }
     console.log('[upload] post ok, id:', post.id);
+    _c.interests = [];
+    try { _cRenderInterestChips(); } catch (e) {}
     if (btn) {
       btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
       btn.style.background = '#00b87a';
@@ -3733,7 +3832,7 @@ async function openDetail(postId, scrollToComments = false) {
     if (_hdrUsername) _hdrUsername.textContent = '';
     const { data: p, error } = await supabase
       .from('posts')
-      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,reposted_post_id,
+      .select(`id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,
                user:users(id,username,avatar,location,is_verified,verified_until),
                reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,location,is_verified,verified_until))`)
       .eq('id', postId)
