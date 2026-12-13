@@ -12607,3 +12607,50 @@ body.desktop-blocked #username-picker {
   height: 16px !important;
   flex-shrink: 0;
 }
+
+/* Composer interest chips (Phase 1) */
+.mnc-interests {
+  padding: 0 16px 10px;
+}
+.mnc-interests-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text2, #666);
+  margin-bottom: 8px;
+}
+.mnc-interests-label span {
+  font-weight: 500;
+  color: var(--text3, #999);
+}
+.mnc-interest-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.mnc-interest-chips::-webkit-scrollbar { display: none; }
+.mnc-interest-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #e8e6e1);
+  background: var(--bg2, #f6f5f2);
+  color: var(--text, #111);
+  font-size: 12.5px;
+  font-weight: 650;
+  font-family: var(--font, inherit);
+  cursor: pointer;
+}
+.mnc-interest-chip.on {
+  background: rgba(108,71,255,0.12);
+  border-color: rgba(108,71,255,0.45);
+  color: var(--accent, #6C47FF);
+}
+.mnc-ic-emoji { font-size: 14px; line-height: 1; }
+.mnc-ic-name { white-space: nowrap; }
