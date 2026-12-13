@@ -12597,8 +12597,8 @@ body.desktop-blocked #username-picker {
 }
 .prf-name-row .prf-verified,
 .prf-name-row svg.verif {
-  width: 20px !important;
-  height: 20px !important;
+  width: 18px !important;
+  height: 18px !important;
   flex-shrink: 0;
 }
 .disc-person-name .verif,
@@ -12654,3 +12654,36 @@ body.desktop-blocked #username-picker {
 }
 .mnc-ic-emoji { font-size: 14px; line-height: 1; }
 .mnc-ic-name { white-space: nowrap; }
+
+/* Tappable links in posts */
+.tired a.post-link,
+.dp-text a.post-link,
+.comment-text a.post-link,
+a.post-link {
+  color: var(--accent, #6C47FF) !important;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  pointer-events: auto !important;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+}
+.mention-link {
+  color: var(--accent, #6C47FF) !important;
+  font-weight: 650;
+  cursor: pointer;
+  pointer-events: auto !important;
+  position: relative;
+  z-index: 2;
+}
+.mnc-interests-need {
+  outline: 2px solid #f0385a;
+  outline-offset: 2px;
+  border-radius: 12px;
+  animation: mncNeed 0.35s ease;
+}
+@keyframes mncNeed {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
