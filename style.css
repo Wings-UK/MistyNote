@@ -12588,3 +12588,22 @@ body.desktop-blocked #username-picker {
   font-weight: 650;
   line-height: 1.4;
 }
+
+/* Profile verification badge — larger than feed */
+.prf-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prf-name-row .prf-verified,
+.prf-name-row svg.verif {
+  width: 32px !important;
+  height: 32px !important;
+  flex-shrink: 0;
+}
+.disc-person-name .verif,
+.disc-person-name svg.verif {
+  width: 16px !important;
+  height: 16px !important;
+  flex-shrink: 0;
+}
