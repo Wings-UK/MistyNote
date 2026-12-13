@@ -12597,8 +12597,8 @@ body.desktop-blocked #username-picker {
 }
 .prf-name-row .prf-verified,
 .prf-name-row svg.verif {
-  width: 25px !important;
-  height: 25px !important;
+  width: 20px !important;
+  height: 20px !important;
   flex-shrink: 0;
 }
 .disc-person-name .verif,
