@@ -12597,8 +12597,8 @@ body.desktop-blocked #username-picker {
 }
 .prf-name-row .prf-verified,
 .prf-name-row svg.verif {
-  width: 18px !important;
-  height: 18px !important;
+  width: 32px !important;
+  height: 32px !important;
   flex-shrink: 0;
 }
 .disc-person-name .verif,
@@ -12704,4 +12704,173 @@ a.chat-link,
   position: relative;
   z-index: 5;
   -webkit-tap-highlight-color: rgba(108,71,255,0.2);
+}
+
+/* ══ Discover premium home ══ */
+.disc-section { margin-bottom: 8px; }
+.disc-row-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+}
+.disc-label {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  color: var(--text);
+}
+.disc-see-all {
+  border: none;
+  background: none;
+  color: var(--accent, #6C47FF);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.disc-pulse-list {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 0 16px 8px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.disc-pulse-list::-webkit-scrollbar { display: none; }
+.disc-pulse-card {
+  flex: 0 0 78%;
+  max-width: 280px;
+  text-align: left;
+  border: 1px solid var(--border, #ebe8e2);
+  background: linear-gradient(145deg, rgba(108,71,255,0.08), rgba(240,56,90,0.05));
+  border-radius: 16px;
+  padding: 14px;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+}
+.disc-pulse-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #e11d48;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+.disc-pulse-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #e11d48;
+  box-shadow: 0 0 0 3px rgba(225,29,72,0.2);
+  animation: discPulse 1.2s infinite;
+}
+@keyframes discPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.85); opacity: 0.7; }
+}
+.disc-pulse-title {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--text);
+  margin-bottom: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.disc-pulse-meta {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text3);
+  margin-bottom: 10px;
+}
+.disc-pulse-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.disc-pulse-opt {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.65);
+  border: 1px solid var(--border, #ebe8e2);
+  color: var(--text2);
+}
+[data-theme="dark"] .disc-pulse-opt { background: rgba(255,255,255,0.06); }
+
+.disc-interest-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 8px;
+}
+.disc-interest-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border, #ebe8e2);
+  background: var(--surface, #fff);
+  border-radius: 14px;
+  padding: 12px 14px;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+}
+.disc-interest-chip:active { background: var(--bg2, #f6f5f2); }
+.disc-interest-rank {
+  width: 22px; height: 22px; border-radius: 8px;
+  background: rgba(108,71,255,0.12);
+  color: var(--accent, #6C47FF);
+  font-size: 12px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+}
+.disc-interest-emoji { font-size: 18px; }
+.disc-interest-name { flex: 1; font-size: 14px; font-weight: 750; color: var(--text); }
+.disc-interest-n { font-size: 12px; color: var(--text3); font-weight: 650; }
+
+.disc-creators-list { padding: 0 0 4px; }
+.disc-creator-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+}
+.disc-creator-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+}
+.disc-creator-av {
+  width: 48px; height: 48px; border-radius: 50%;
+  object-fit: cover; background: var(--bg3, #eee); flex-shrink: 0;
+}
+.disc-creator-name {
+  font-size: 15px; font-weight: 750; color: var(--text);
+  display: flex; align-items: center; gap: 4px;
+}
+.disc-creator-sub { font-size: 12px; color: var(--text3); margin-top: 2px; }
+
+.disc-feed {
+  padding-bottom: 24px;
+}
+.disc-feed .cust-name,
+.disc-pane .cust-name {
+  /* reuse timeline post cards as-is */
+}
+.disc-searchbar {
+  border-radius: 14px !important;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
 }
