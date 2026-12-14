@@ -12687,3 +12687,21 @@ a.post-link {
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
 }
+
+/* Universal tappable links (posts + DM) */
+a.post-link,
+a.chat-link,
+.tired a,
+.dp-text a,
+.comment-text a,
+.chat-bubble a,
+.chat-msg-row a {
+  color: var(--accent, #6C47FF) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  position: relative;
+  z-index: 5;
+  -webkit-tap-highlight-color: rgba(108,71,255,0.2);
+}
