@@ -1537,101 +1537,44 @@
 
         <!-- ── HOME STATE ── -->
 
-        <div id="disc-home">
-
-          <!-- Recent searches -->
-
-          <div id="disc-recent-section" style="display:none">
-
+                <div id="disc-home">
+          <!-- 1. Top live Pulse markets -->
+          <div id="disc-pulse-section" class="disc-section" style="display:none">
             <div class="disc-row-header">
-
-              <span class="disc-label">Recent</span>
-
-              <button class="disc-clear-all-btn" onclick="discClearAllRecent()">Clear all</button>
-
+              <span class="disc-label">Live Pulse</span>
+              <button type="button" class="disc-see-all" onclick="typeof openPredictionsPage==='function'&&openPredictionsPage()">See all</button>
             </div>
-
-            <div class="disc-recent-pills" id="disc-recent-pills"></div>
-
+            <div id="disc-pulse-list" class="disc-pulse-list"></div>
           </div>
 
-          <!-- Trending topics -->
-
-          <div class="disc-row-header" style="margin-top:4px">
-
-            <span class="disc-label">Trending Topics</span>
-
-          </div>
-
-          <div class="disc-topics-scroll-wrap">
-
-            <div class="disc-topics-scroll" id="disc-topics-scroll">
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🎉 Happy Anniversary</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🎂 Birthday</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🔨 DIY</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">💅 Nail Art</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">💪 Fitness</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🍳 Cooking</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">📱 Electronics</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🎁 Gifts</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🎬 Movies</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">📚 Novels</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">✍️ Copywriting</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">👗 Fashion</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">✨ Skincare</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">✈️ Travel</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🍜 Food</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">💻 Tech</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">💍 Wedding</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🏠 Home Decor</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">👶 Parenting</button>
-
-              <button class="disc-topic" onclick="discTopicTap(this)">🎵 Music</button>
-
+          <!-- 2. Trending interests (from tagged posts) -->
+          <div id="disc-interests-section" class="disc-section" style="display:none">
+            <div class="disc-row-header">
+              <span class="disc-label">Trending topics</span>
             </div>
-
+            <div id="disc-interest-chips" class="disc-interest-row"></div>
           </div>
 
-          <!-- For You — trending posts grid -->
-
-          <div class="disc-row-header" style="margin-top:20px">
-
-            <span class="disc-label">For You</span>
-
+          <!-- 3. Top creators today -->
+          <div id="disc-creators-section" class="disc-section" style="display:none">
+            <div class="disc-row-header">
+              <span class="disc-label">Rising today</span>
+            </div>
+            <div id="disc-creators-list" class="disc-creators-list"></div>
           </div>
 
-          <div class="disc-foryou-grid" id="disc-foryou-grid">
-
-            <div class="disc-skeleton"></div>
-
-            <div class="disc-skeleton"></div>
-
-            <div class="disc-skeleton"></div>
-
-            <div class="disc-skeleton"></div>
-
+          <!-- 4. Top posts — same UI as Explore timeline -->
+          <div class="disc-section">
+            <div class="disc-row-header">
+              <span class="disc-label">Top posts</span>
+            </div>
+            <div id="disc-feed" class="disc-feed">
+              <div class="disc-skeleton" style="height:120px;margin:12px 16px;border-radius:14px"></div>
+              <div class="disc-skeleton" style="height:120px;margin:12px 16px;border-radius:14px"></div>
+            </div>
           </div>
-
         </div><!-- /disc-home -->
+
 
         <!-- ── RESULTS STATE ── -->
 
