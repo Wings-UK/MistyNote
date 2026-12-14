@@ -1,4 +1,4 @@
-/* MistyNote — Discover (search + people badges) */
+/* MistyNote Discover — premium home + search */
 (function () {
   'use strict';
 
@@ -6,34 +6,35 @@
   let discQuery = '';
   let discTimer = null;
   let discInited = false;
+  let discHomeLoaded = false;
 
   function esc(s) {
     if (typeof escHtml === 'function') return escHtml(s);
-    const d = document.createElement('div');
+    var d = document.createElement('div');
     d.textContent = s == null ? '' : String(s);
     return d.innerHTML;
   }
 
   function badge(user, size) {
-    if (typeof verifiedBadgeHtml === 'function') return verifiedBadgeHtml(user, size || 16);
-    if (!user || !user.is_verified) return '';
-    if (user.verified_until) {
-      try {
-        if (new Date(user.verified_until).getTime() <= Date.now()) return '';
-      } catch (e) {}
-    }
-    const s = size || 16;
-    return '<svg class="verif" title="Verified" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" style="flex-shrink:0;vertical-align:middle;margin-left:4px"><path d="M12 2L3 7v5c0 5 4 9 9 10 5-1 9-5 9-10V7z" fill="#6C47FF"/><polyline points="8,12 11,15 16,9" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    if (typeof verifiedBadgeHtml === 'function') return verifiedBadgeHtml(user, size || 15);
+    return '';
+  }
+
+  function fmt(n) {
+    n = Number(n) || 0;
+    if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(Math.round(n));
   }
 
   window.loadDiscover = function loadDiscover() {
     if (!discInited) {
       discInited = true;
-      const input = document.getElementById('disc-input');
+      var input = document.getElementById('disc-input');
       if (input) {
         input.addEventListener('input', function () {
-          const v = (input.value || '').trim();
-          const x = document.getElementById('disc-x-btn');
+          var v = (input.value || '').trim();
+          var x = document.getElementById('disc-x-btn');
           if (x) x.style.display = v ? '' : 'none';
           clearTimeout(discTimer);
           discTimer = setTimeout(function () { discRunSearch(v); }, 280);
@@ -46,40 +47,43 @@
           }
         });
       }
-      loadDiscForYou();
-    } else if (!(document.getElementById('disc-input') || {}).value) {
-      loadDiscForYou();
     }
+    var q = ((document.getElementById('disc-input') || {}).value || '').trim();
+    if (q) discRunSearch(q);
+    else loadDiscHome(false);
   };
 
   window.discClear = function discClear() {
-    const input = document.getElementById('disc-input');
+    var input = document.getElementById('disc-input');
     if (input) input.value = '';
-    const x = document.getElementById('disc-x-btn');
+    var x = document.getElementById('disc-x-btn');
     if (x) x.style.display = 'none';
     discQuery = '';
-    const home = document.getElementById('disc-home');
-    const results = document.getElementById('disc-results');
-    const tabs = document.getElementById('disc-tabs');
+    var home = document.getElementById('disc-home');
+    var results = document.getElementById('disc-results');
+    var tabs = document.getElementById('disc-tabs');
     if (home) home.style.display = '';
     if (results) results.style.display = 'none';
     if (tabs) tabs.style.display = 'none';
+    loadDiscHome(true);
   };
 
-  window.discClearAllRecent = function () {
-    try { localStorage.removeItem('mn_disc_recent'); } catch (e) {}
-    const sec = document.getElementById('disc-recent-section');
-    if (sec) sec.style.display = 'none';
-  };
-
-  window.discTopicTap = function (btn) {
-    const t = (btn && btn.textContent || '').replace(/^[^\w#]+/, '').trim();
-    const input = document.getElementById('disc-input');
+  window.discClearAllRecent = function () {};
+  window.discTopicTap = function (nameOrBtn) {
+    var t = typeof nameOrBtn === 'string'
+      ? nameOrBtn
+      : (nameOrBtn && nameOrBtn.getAttribute && nameOrBtn.getAttribute('data-interest')) ||
+        (nameOrBtn && nameOrBtn.textContent || '').replace(/^[^\w#]+/, '').trim();
+    var input = document.getElementById('disc-input');
     if (input) {
       input.value = t;
-      const x = document.getElementById('disc-x-btn');
+      var x = document.getElementById('disc-x-btn');
       if (x) x.style.display = '';
     }
+    discTabName = 'posts';
+    document.querySelectorAll('.disc-tab').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.tab === 'posts');
+    });
     discRunSearch(t);
   };
 
@@ -89,7 +93,7 @@
       b.classList.toggle('active', b.dataset.tab === discTabName);
     });
     ['posts', 'people', 'products'].forEach(function (t) {
-      const pane = document.getElementById('disc-pane-' + t);
+      var pane = document.getElementById('disc-pane-' + t);
       if (pane) pane.style.display = t === discTabName ? '' : 'none';
     });
     if (discQuery) discRunSearch(discQuery);
@@ -97,137 +101,390 @@
 
   async function discRunSearch(q) {
     discQuery = q || '';
-    const home = document.getElementById('disc-home');
-    const results = document.getElementById('disc-results');
-    const tabs = document.getElementById('disc-tabs');
+    var home = document.getElementById('disc-home');
+    var results = document.getElementById('disc-results');
+    var tabs = document.getElementById('disc-tabs');
     if (!discQuery) {
       if (home) home.style.display = '';
       if (results) results.style.display = 'none';
       if (tabs) tabs.style.display = 'none';
+      loadDiscHome(false);
       return;
     }
     if (home) home.style.display = 'none';
     if (results) results.style.display = '';
     if (tabs) tabs.style.display = 'flex';
-
+    ['posts', 'people', 'products'].forEach(function (t) {
+      var pane = document.getElementById('disc-pane-' + t);
+      if (pane) pane.style.display = t === discTabName ? '' : 'none';
+    });
     if (discTabName === 'people') await discSearchPeople(discQuery);
     else if (discTabName === 'products') await discSearchProducts(discQuery);
     else await discSearchPosts(discQuery);
   }
 
+  async function loadDiscHome(force) {
+    if (discHomeLoaded && !force) return;
+    discHomeLoaded = true;
+    await Promise.all([
+      loadDiscPulse(),
+      loadDiscInterests(),
+      loadDiscCreators(),
+      loadDiscTopPosts(),
+    ]);
+  }
+
+  // ── 1. Top 3 live Pulse markets by stake ──
+  async function loadDiscPulse() {
+    var section = document.getElementById('disc-pulse-section');
+    var list = document.getElementById('disc-pulse-list');
+    if (!section || !list) return;
+    try {
+      var nowIso = new Date().toISOString();
+      var res = await supabase
+        .from('predictions')
+        .select('id, title, closes_at, status, category, prediction_options(id, label, total_staked, odds)')
+        .eq('status', 'open')
+        .gt('closes_at', nowIso)
+        .limit(40);
+      if (res.error) throw res.error;
+      var rows = (res.data || []).map(function (p) {
+        var pool = 0;
+        (p.prediction_options || []).forEach(function (o) {
+          pool += Number(o.total_staked) || 0;
+        });
+        return { p: p, pool: pool };
+      }).filter(function (x) { return x.pool > 0; });
+      rows.sort(function (a, b) { return b.pool - a.pool; });
+      rows = rows.slice(0, 3);
+      if (!rows.length) {
+        section.style.display = 'none';
+        return;
+      }
+      section.style.display = '';
+      list.innerHTML = rows.map(function (x) {
+        var p = x.p;
+        var opts = (p.prediction_options || []).slice().sort(function (a, b) {
+          return (Number(b.total_staked) || 0) - (Number(a.total_staked) || 0);
+        }).slice(0, 2);
+        var chips = opts.map(function (o) {
+          return '<span class="disc-pulse-opt">' + esc(o.label || 'Option') +
+            ' · ' + fmt(Number(o.total_staked) || 0) + ' MP</span>';
+        }).join('');
+        return (
+          '<button type="button" class="disc-pulse-card" onclick="typeof openPrediction===\'function\'&&openPrediction(\'' + p.id + '\')">' +
+            '<div class="disc-pulse-live"><span class="disc-pulse-dot"></span>Live</div>' +
+            '<div class="disc-pulse-title">' + esc(p.title || 'Market') + '</div>' +
+            '<div class="disc-pulse-meta">Pool ' + fmt(x.pool) + ' MP</div>' +
+            '<div class="disc-pulse-opts">' + chips + '</div>' +
+          '</button>'
+        );
+      }).join('');
+    } catch (e) {
+      console.warn('[disc pulse]', e);
+      section.style.display = 'none';
+    }
+  }
+
+  // ── 2. Top 3 interests by engagement on tagged posts ──
+  async function loadDiscInterests() {
+    var section = document.getElementById('disc-interests-section');
+    var row = document.getElementById('disc-interest-chips');
+    if (!section || !row) return;
+    try {
+      var since = new Date(Date.now() - 14 * 864e5).toISOString();
+      var res = await supabase
+        .from('posts')
+        .select('interests, like_count, repost_count, views, created_at')
+        .not('interests', 'eq', '{}')
+        .gte('created_at', since)
+        .limit(400);
+      if (res.error) throw res.error;
+      var map = {};
+      (res.data || []).forEach(function (p) {
+        var eng = (Number(p.like_count) || 0) + (Number(p.repost_count) || 0) * 1.5 + (Number(p.views) || 0) * 0.02;
+        (p.interests || []).forEach(function (name) {
+          if (!name) return;
+          if (!map[name]) map[name] = { name: name, eng: 0, n: 0 };
+          map[name].eng += eng;
+          map[name].n += 1;
+        });
+      });
+      var top = Object.keys(map).map(function (k) { return map[k]; })
+        .sort(function (a, b) { return b.eng - a.eng || b.n - a.n; })
+        .slice(0, 3);
+      if (!top.length) {
+        section.style.display = 'none';
+        return;
+      }
+      section.style.display = '';
+      var emojiMap = {};
+      try {
+        (typeof OB_INTERESTS !== 'undefined' ? OB_INTERESTS : []).forEach(function (i) {
+          emojiMap[i.name] = i.emoji;
+        });
+      } catch (e) {}
+      row.innerHTML = top.map(function (t, i) {
+        return (
+          '<button type="button" class="disc-interest-chip" data-interest="' + esc(t.name) + '" onclick="discTopicTap(this)">' +
+            '<span class="disc-interest-rank">' + (i + 1) + '</span>' +
+            '<span class="disc-interest-emoji">' + (emojiMap[t.name] || '🔥') + '</span>' +
+            '<span class="disc-interest-name">' + esc(t.name) + '</span>' +
+            '<span class="disc-interest-n">' + fmt(t.n) + ' posts</span>' +
+          '</button>'
+        );
+      }).join('');
+    } catch (e) {
+      console.warn('[disc interests]', e);
+      section.style.display = 'none';
+    }
+  }
+
+  // ── 3. Top 3 creators by engagement today ──
+  async function loadDiscCreators() {
+    var section = document.getElementById('disc-creators-section');
+    var list = document.getElementById('disc-creators-list');
+    if (!section || !list) return;
+    try {
+      var start = new Date();
+      start.setHours(0, 0, 0, 0);
+      var res = await supabase
+        .from('posts')
+        .select('user_id, like_count, repost_count, views, user:users(id, username, avatar, is_verified, verified_until, bio)')
+        .gte('created_at', start.toISOString())
+        .limit(200);
+      if (res.error) throw res.error;
+      var map = {};
+      (res.data || []).forEach(function (p) {
+        if (!p.user_id) return;
+        if (!map[p.user_id]) {
+          map[p.user_id] = {
+            user: p.user || { id: p.user_id },
+            eng: 0,
+            posts: 0,
+          };
+        }
+        map[p.user_id].eng += (Number(p.like_count) || 0) + (Number(p.repost_count) || 0) * 1.5 + (Number(p.views) || 0) * 0.02;
+        map[p.user_id].posts += 1;
+      });
+      var top = Object.keys(map).map(function (k) { return map[k]; })
+        .filter(function (x) { return x.user && x.user.id !== (window.currentUser && currentUser.id); })
+        .sort(function (a, b) { return b.eng - a.eng; })
+        .slice(0, 3);
+      if (!top.length) {
+        section.style.display = 'none';
+        return;
+      }
+      section.style.display = '';
+      // follow state
+      var ids = top.map(function (t) { return t.user.id; });
+      var following = new Set();
+      if (window.currentUser && ids.length) {
+        try {
+          var fr = await supabase.from('follows').select('following_id')
+            .eq('follower_id', currentUser.id).in('following_id', ids);
+          (fr.data || []).forEach(function (r) { following.add(r.following_id); });
+        } catch (e) {}
+      }
+      list.innerHTML = top.map(function (t) {
+        var u = t.user;
+        var av = u.avatar || ('https://api.dicebear.com/7.x/adventurer/svg?seed=' + encodeURIComponent(u.id || 'u'));
+        var isF = following.has(u.id);
+        return (
+          '<div class="disc-creator-card">' +
+            '<button type="button" class="disc-creator-main" onclick="typeof showUserProfile===\'function\'&&showUserProfile(\'' + u.id + '\')">' +
+              '<img class="disc-creator-av" src="' + esc(av) + '" alt="" onerror="this.src=\'https://api.dicebear.com/7.x/adventurer/svg?seed=u\'">' +
+              '<div class="disc-creator-info">' +
+                '<div class="disc-creator-name">' + esc(u.username || 'user') + badge(u, 14) + '</div>' +
+                '<div class="disc-creator-sub">' + fmt(t.eng) + ' eng · ' + t.posts + ' post' + (t.posts === 1 ? '' : 's') + ' today</div>' +
+              '</div>' +
+            '</button>' +
+            '<button type="button" class="disc-follow-btn' + (isF ? ' following' : '') + '" id="disc-follow-' + u.id + '" ' +
+              'onclick="event.stopPropagation();discFollowToggle(\'' + u.id + '\', this)">' +
+              (isF ? 'Following' : 'Follow') +
+            '</button>' +
+          '</div>'
+        );
+      }).join('');
+    } catch (e) {
+      console.warn('[disc creators]', e);
+      section.style.display = 'none';
+    }
+  }
+
+  window.discFollowToggle = async function (userId, btn) {
+    if (!window.currentUser) { showToast('Sign in to follow'); return; }
+    if (typeof toggleFollow === 'function') {
+      await toggleFollow(userId, btn);
+      return;
+    }
+    try {
+      var isF = btn.classList.contains('following');
+      if (isF) {
+        await supabase.from('follows').delete().eq('follower_id', currentUser.id).eq('following_id', userId);
+        btn.classList.remove('following');
+        btn.textContent = 'Follow';
+      } else {
+        await supabase.from('follows').insert({ follower_id: currentUser.id, following_id: userId });
+        btn.classList.add('following');
+        btn.textContent = 'Following';
+      }
+    } catch (e) {
+      showToast('Could not update follow');
+    }
+  };
+
+  // ── 4. Top posts — same card UI as Explore ──
+  async function loadDiscTopPosts() {
+    var feed = document.getElementById('disc-feed');
+    if (!feed) return;
+    try {
+      var since = new Date(Date.now() - 14 * 864e5).toISOString();
+      var res = await supabase
+        .from('posts')
+        .select('id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,' +
+          'user:users(id,username,avatar,location,is_verified,verified_until),' +
+          'reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),' +
+          'comments(count)')
+        .gte('created_at', since)
+        .order('like_count', { ascending: false })
+        .limit(40);
+      if (res.error) throw res.error;
+      var posts = (res.data || []).slice().sort(function (a, b) {
+        var ea = (Number(a.like_count) || 0) + (Number(a.repost_count) || 0) * 1.6 + (Number(a.views) || 0) * 0.02;
+        var eb = (Number(b.like_count) || 0) + (Number(b.repost_count) || 0) * 1.6 + (Number(b.views) || 0) * 0.02;
+        return eb - ea;
+      }).slice(0, 25);
+
+      feed.innerHTML = '';
+      if (!posts.length) {
+        feed.innerHTML = '<div class="disc-no-results"><strong>No posts yet</strong>Be the first to post today</div>';
+        return;
+      }
+      if (typeof createFeedPost !== 'function') {
+        feed.innerHTML = '<div class="disc-no-results"><strong>Feed unavailable</strong></div>';
+        return;
+      }
+      posts.forEach(function (p) {
+        try {
+          var el = createFeedPost(p, false, null);
+          if (el) feed.appendChild(el);
+        } catch (e) {
+          console.warn('[disc feed card]', e);
+        }
+      });
+      if (typeof checkLikedPosts === 'function') {
+        checkLikedPosts(posts.map(function (p) { return p.id; }));
+      }
+    } catch (e) {
+      console.warn('[disc top posts]', e);
+      feed.innerHTML = '<div class="disc-no-results"><strong>Could not load posts</strong></div>';
+    }
+  }
+
+  async function discSearchPosts(q) {
+    var pane = document.getElementById('disc-pane-posts');
+    if (!pane) return;
+    pane.innerHTML = '<div class="disc-skeleton" style="height:100px;margin:12px 16px;border-radius:14px"></div>'.repeat(3);
+    try {
+      var res = await supabase
+        .from('posts')
+        .select('id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,' +
+          'user:users(id,username,avatar,location,is_verified,verified_until),' +
+          'reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),' +
+          'comments(count)')
+        .or('content.ilike.%' + q + '%,interests.cs.{' + q + '}')
+        .order('created_at', { ascending: false })
+        .limit(30);
+      // Fallback if or/interests filter fails
+      if (res.error) {
+        res = await supabase
+          .from('posts')
+          .select('id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,' +
+            'user:users(id,username,avatar,location,is_verified,verified_until),' +
+            'reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),' +
+            'comments(count)')
+          .ilike('content', '%' + q + '%')
+          .order('created_at', { ascending: false })
+          .limit(30);
+      }
+      if (res.error) throw res.error;
+      var posts = res.data || [];
+      pane.innerHTML = '';
+      if (!posts.length) {
+        pane.innerHTML = '<div class="disc-no-results"><strong>No posts found</strong>Try another keyword</div>';
+        return;
+      }
+      posts.forEach(function (p) {
+        try {
+          var el = createFeedPost(p, false, null);
+          if (el) pane.appendChild(el);
+        } catch (e) {}
+      });
+      if (typeof checkLikedPosts === 'function') {
+        checkLikedPosts(posts.map(function (p) { return p.id; }));
+      }
+    } catch (e) {
+      console.warn('[disc search posts]', e);
+      pane.innerHTML = '<div class="disc-no-results"><strong>Search failed</strong></div>';
+    }
+  }
+
   async function discSearchPeople(q) {
-    const pane = document.getElementById('disc-pane-people');
+    var pane = document.getElementById('disc-pane-people');
     if (!pane) return;
     pane.innerHTML = '<div class="disc-skeleton" style="height:64px;margin:12px 16px;border-radius:12px"></div>'.repeat(4);
     try {
-      const term = q.replace(/^@/, '');
-      const { data, error } = await supabase
+      var term = q.replace(/^@/, '');
+      var res = await supabase
         .from('users')
         .select('id, username, avatar, bio, is_verified, verified_until, followers')
         .ilike('username', '%' + term + '%')
         .limit(30);
-      if (error) throw error;
-      const rows = data || [];
+      if (res.error) throw res.error;
+      var rows = res.data || [];
       if (!rows.length) {
-        pane.innerHTML = '<div class="disc-no-results"><strong>No people found</strong>Try another name</div>';
+        pane.innerHTML = '<div class="disc-no-results"><strong>No people found</strong></div>';
         return;
+      }
+      var ids = rows.map(function (u) { return u.id; });
+      var following = new Set();
+      if (window.currentUser && ids.length) {
+        try {
+          var fr = await supabase.from('follows').select('following_id')
+            .eq('follower_id', currentUser.id).in('following_id', ids);
+          (fr.data || []).forEach(function (r) { following.add(r.following_id); });
+        } catch (e) {}
       }
       pane.innerHTML =
         '<div class="disc-people-list">' +
         rows.map(function (u) {
-          const av = u.avatar || ('https://api.dicebear.com/7.x/adventurer/svg?seed=' + encodeURIComponent(u.id || u.username || 'u'));
-          const uname = u.username || 'user';
+          var av = u.avatar || ('https://api.dicebear.com/7.x/adventurer/svg?seed=' + encodeURIComponent(u.id || 'u'));
+          var isF = following.has(u.id);
           return (
-            '<div class="disc-person-row" onclick="showUserProfile && showUserProfile(\'' + u.id + '\', this)">' +
-              '<img class="disc-person-av" src="' + esc(av) + '" alt="" onerror="this.src=\'https://api.dicebear.com/7.x/adventurer/svg?seed=u\'">' +
-              '<div class="disc-person-info">' +
+            '<div class="disc-person-row">' +
+              '<img class="disc-person-av" src="' + esc(av) + '" alt="" onclick="showUserProfile&&showUserProfile(\'' + u.id + '\')">' +
+              '<div class="disc-person-info" onclick="showUserProfile&&showUserProfile(\'' + u.id + '\')">' +
                 '<div class="disc-person-name" style="display:flex;align-items:center;gap:4px">' +
-                  '<span>' + esc(uname) + '</span>' + badge(u, 16) +
+                  '<span>' + esc(u.username || 'user') + '</span>' + badge(u, 14) +
                 '</div>' +
                 (u.bio ? '<div class="disc-person-bio">' + esc(u.bio) + '</div>' : '') +
               '</div>' +
+              '<button type="button" class="disc-follow-btn' + (isF ? ' following' : '') + '" onclick="event.stopPropagation();discFollowToggle(\'' + u.id + '\', this)">' +
+                (isF ? 'Following' : 'Follow') +
+              '</button>' +
             '</div>'
           );
         }).join('') +
         '</div>';
     } catch (e) {
-      console.warn('[disc people]', e);
       pane.innerHTML = '<div class="disc-no-results"><strong>Could not load people</strong></div>';
     }
   }
 
-  async function discSearchPosts(q) {
-    const pane = document.getElementById('disc-pane-posts');
-    if (!pane) return;
-    pane.innerHTML = '<div class="disc-skeleton" style="height:80px;margin:12px 16px;border-radius:12px"></div>'.repeat(3);
-    try {
-      const { data, error } = await supabase
-        .from('posts')
-        .select('id, content, image, video, created_at, user_id, user:users(id, username, avatar, is_verified, verified_until)')
-        .ilike('content', '%' + q + '%')
-        .order('created_at', { ascending: false })
-        .limit(25);
-      if (error) throw error;
-      const rows = data || [];
-      if (!rows.length) {
-        pane.innerHTML = '<div class="disc-no-results"><strong>No posts found</strong></div>';
-        return;
-      }
-      pane.innerHTML = rows.map(function (p) {
-        const u = p.user || {};
-        const uname = u.username || 'user';
-        const av = u.avatar || '';
-        const text = (p.content || '').slice(0, 140);
-        return (
-          '<div class="disc-person-row" style="align-items:flex-start" onclick="typeof openDetail===\'function\' && openDetail(\'' + p.id + '\')">' +
-            '<img class="disc-person-av" src="' + esc(av) + '" alt="" onerror="this.style.opacity=.3">' +
-            '<div class="disc-person-info">' +
-              '<div class="disc-person-name" style="display:flex;align-items:center;gap:4px">' +
-                '<span>' + esc(uname) + '</span>' + badge(u, 15) +
-              '</div>' +
-              (text ? '<div class="disc-person-bio" style="-webkit-line-clamp:2">' + esc(text) + '</div>' : '') +
-            '</div>' +
-          '</div>'
-        );
-      }).join('');
-    } catch (e) {
-      console.warn('[disc posts]', e);
-      pane.innerHTML = '<div class="disc-no-results"><strong>Could not load posts</strong></div>';
-    }
-  }
-
   async function discSearchProducts(q) {
-    const pane = document.getElementById('disc-pane-products');
+    var pane = document.getElementById('disc-pane-products');
     if (!pane) return;
     pane.innerHTML = '<div class="disc-no-results"><strong>No products yet</strong>Product search coming soon</div>';
-  }
-
-  async function loadDiscForYou() {
-    const grid = document.getElementById('disc-foryou-grid');
-    if (!grid || grid.dataset.loaded === '1') return;
-    try {
-      const { data } = await supabase
-        .from('posts')
-        .select('id, image, video, content, user:users(id, username, is_verified, verified_until)')
-        .not('image', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(12);
-      if (!data || !data.length) return;
-      grid.dataset.loaded = '1';
-      grid.innerHTML = data.map(function (p) {
-        const src = p.image || '';
-        const u = p.user || {};
-        return (
-          '<div class="disc-fy-tile" onclick="typeof openDetail===\'function\' && openDetail(\'' + p.id + '\')" style="position:relative;break-inside:avoid;margin-bottom:3px">' +
-            (src ? '<img src="' + esc(src) + '" alt="" style="width:100%;display:block;border-radius:4px" loading="lazy">' : '') +
-            '<div style="position:absolute;left:6px;bottom:6px;display:flex;align-items:center;gap:3px;background:rgba(0,0,0,.45);color:#fff;padding:2px 6px;border-radius:8px;font-size:11px;font-weight:700">' +
-              esc(u.username || '') + badge(u, 12) +
-            '</div>' +
-          '</div>'
-        );
-      }).join('');
-    } catch (e) {
-      console.warn('[disc foryou]', e);
-    }
   }
 })();
