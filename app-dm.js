@@ -2097,36 +2097,83 @@ function extractFirstUrl(text) {
   return match ? match[0] : null;
 }
 // ── Linkify text — @mentions, MistyNote profile URLs, external URLs ──
+
+/** Universal linkify: http(s), www., bare domains (e.g. twostrangers.socials), @mentions */
 function linkifyText(text) {
-  // Step 1 — replace MistyNote profile URLs with @username before escaping
+  if (text == null || text === '') return '';
+  text = String(text);
+  // MistyNote profile URLs → @username (pre-escape)
   text = text.replace(
-    /https?:\/\/mistynote\.pages\.dev\/profile\/([a-zA-Z0-9_]+)/g,
-    (match, username) => '@' + username
+    /https?:\/\/(?:www\.)?mistynote\.[^\s/]+\/profile\/([a-zA-Z0-9_]+)/gi,
+    function (_, username) { return '@' + username; }
   );
-  // Step 2 — escape HTML, keep line breaks for chat display
-  const escaped = escHtml(text).replace(/\r\n|\n|\r/g, '<br>');
-  // Step 3 — @username → purple tappable span
-  let result = escaped.replace(
+  var escaped = (typeof escHtml === 'function'
+    ? escHtml(text)
+    : String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+  ).replace(/\r\n|\n|\r/g, '<br>');
+
+  // @mentions
+  var result = escaped.replace(
     /@([a-zA-Z0-9_]+)/g,
-    (match, username) =>
-      '<span class="mention-link" onclick="event.stopPropagation();handleMentionTap(\'' + username + '\')" data-username="' + username + '">@' + username + '</span>'
-  );
-  // Step 4 — remaining external URLs → tappable links
-  result = result.replace(
-    /https?:\/\/[^\s&lt;&gt;"]+/g,
-    url => {
-      try {
-        const parsed = new URL(url);
-        if (!['http:', 'https:'].includes(parsed.protocol)) return url;
-        const safeHref = url.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-        return '<a href="' + safeHref + '" target="_blank" rel="noopener noreferrer nofollow" class="post-link" onclick="event.stopPropagation()">' + url + '</a>';
-      } catch {
-        return url;
-      }
+    function (_, username) {
+      return '<span class="mention-link" data-username="' + username +
+        '" onclick="event.stopPropagation();event.preventDefault();' +
+        'typeof handleMentionTap===\'function\'&&handleMentionTap(\'' + username + '\')">@' +
+        username + '</span>';
     }
   );
+
+  // Match URLs without breaking existing HTML tags:
+  // 1) protocol  2) www.  3) bare domain.tld(/path)?
+  // Negative lookbehind for already-linked content is limited; process via callback carefully.
+  var urlRe = /(?:https?:\/\/|www\.)[^\s<]+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::[0-9]{1,5})?(?:\/[^\s<]*)?/gi;
+
+  result = result.replace(urlRe, function (raw, offset, full) {
+    // Skip if this match sits inside an existing tag or href
+    var before = full.slice(Math.max(0, offset - 12), offset);
+    if (/[<=\/]$/.test(before) || before.indexOf('href=') >= 0) return raw;
+    if (/<\/?a\b/i.test(before)) return raw;
+    // Skip email local-part (char before is not whitespace/start and is not protocol)
+    if (offset > 0 && full[offset - 1] === '@') return raw;
+    if (offset > 0 && /[a-z0-9._%+-]/i.test(full[offset - 1]) && !/^(https?:\/\/|www\.)/i.test(raw)) {
+      // likely middle of something; still allow if previous is whitespace or punctuation
+      var prev = full[offset - 1];
+      if (/[a-z0-9_]/i.test(prev)) return raw;
+    }
+
+    var trail = '';
+    var url = String(raw).replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+    // Peel trailing punctuation
+    while (/[.,)!?;:\]>'"]+$/.test(url)) {
+      trail = url.slice(-1) + trail;
+      url = url.slice(0, -1);
+    }
+    if (!url || url.length < 4) return raw;
+
+    var href = url;
+    if (/^www\./i.test(href)) href = 'https://' + href;
+    else if (!/^https?:\/\//i.test(href)) href = 'https://' + href;
+
+    try {
+      var parsed = new URL(href);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return raw;
+      // Reject if hostname has no dot (shouldn't happen) or looks numeric-only junk
+      if (!parsed.hostname || parsed.hostname.indexOf('.') < 0) return raw;
+    } catch (e) {
+      return raw;
+    }
+
+    var safeHref = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    var label = (typeof escHtml === 'function' ? escHtml(url) : url);
+    return '<a href="' + safeHref + '" target="_blank" rel="noopener noreferrer nofollow" class="post-link chat-link" onclick="event.stopPropagation();event.preventDefault();window.open(this.href,\'_blank\',\'noopener,noreferrer\')">' +
+      label + '</a>' + trail;
+  });
+
   return result;
 }
+if (typeof window !== 'undefined') window.linkifyText = linkifyText;
+
+
 // ── Handle @mention tap — look up user and open profile ──
 async function handleMentionTap(username) {
   const { data: user } = await supabase
