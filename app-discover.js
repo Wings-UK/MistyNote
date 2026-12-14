@@ -50,7 +50,7 @@
     }
     var q = ((document.getElementById('disc-input') || {}).value || '').trim();
     if (q) discRunSearch(q);
-    else loadDiscHome(false);
+    else loadDiscHome(true); // always refresh rankings on each visit
   };
 
   window.discClear = function discClear() {
@@ -124,6 +124,7 @@
   }
 
   async function loadDiscHome(force) {
+    // force=true when opening Discover so rankings stay live
     if (discHomeLoaded && !force) return;
     discHomeLoaded = true;
     await Promise.all([
@@ -224,13 +225,18 @@
           emojiMap[i.name] = i.emoji;
         });
       } catch (e) {}
+      var maxEng = Math.max.apply(null, top.map(function (t) { return t.eng; })) || 1;
       row.innerHTML = top.map(function (t, i) {
+        var pct = Math.max(12, Math.round((t.eng / maxEng) * 100));
         return (
-          '<button type="button" class="disc-interest-chip" data-interest="' + esc(t.name) + '" onclick="discTopicTap(this)">' +
+          '<button type="button" class="disc-interest-chip" data-rank="' + (i + 1) + '" data-interest="' + esc(t.name) + '" onclick="discTopicTap(this)">' +
             '<span class="disc-interest-rank">' + (i + 1) + '</span>' +
-            '<span class="disc-interest-emoji">' + (emojiMap[t.name] || '🔥') + '</span>' +
-            '<span class="disc-interest-name">' + esc(t.name) + '</span>' +
-            '<span class="disc-interest-n">' + fmt(t.n) + ' posts</span>' +
+            '<span class="disc-interest-name"><span class="disc-interest-emoji">' + (emojiMap[t.name] || '🔥') + '</span>' + esc(t.name) + '</span>' +
+            '<span class="disc-interest-n">' + fmt(t.n) + ' posts · ' + fmt(Math.round(t.eng)) + ' heat</span>' +
+            '<span class="disc-interest-heat">' +
+              '<span class="disc-interest-heat-val">' + pct + '%</span>' +
+              '<span class="disc-interest-bar"><i style="width:' + pct + '%"></i></span>' +
+            '</span>' +
           '</button>'
         );
       }).join('');
