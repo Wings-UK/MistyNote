@@ -243,7 +243,7 @@ function verifiedBadgeHtml(user, size) {
   const s = size || 15;
   // Thicker checkmark stroke on larger badges so it stays crisp
   const sw = s >= 28 ? 2.4 : 2;
-  return '<svg xmlns="http://www.w3.org/2000/svg" class="verif prf-verified" title="Verified" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" style="flex-shrink:0;vertical-align:middle;margin-left:4px;display:inline-block"><path d="M12 2L3 7v5c0 5 4 9 9 10 5-1 9-5 9-10V7z" fill="#6C47FF"/><polyline points="8,12 11,15 16,9" fill="none" stroke="white" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" class="verif prf-verified" title="Verified" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" style="width:' + s + 'px!important;height:' + s + 'px!important;flex-shrink:0;vertical-align:middle;margin-left:4px;display:inline-block"><path d="M12 2L3 7v5c0 5 4 9 9 10 5-1 9-5 9-10V7z" fill="#6C47FF"/><polyline points="8,12 11,15 16,9" fill="none" stroke="white" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 
 async function loadMyProfile() {
