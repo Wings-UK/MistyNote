@@ -13056,17 +13056,3 @@ a.chat-link,
   font-weight: 800;
   color: var(--text);
 }
-
-/* Profile name badge must stay 32px (feed .verif is 15px) */
-.prf-name-row .verif,
-.prf-name-row .prf-verified,
-.prf-name-row svg.verif,
-.prf-name-row svg.prf-verified,
-.prf-identity .verif,
-.prf-identity .prf-verified {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
-  min-height: 32px !important;
-  flex-shrink: 0 !important;
-}
