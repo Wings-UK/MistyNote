@@ -12892,24 +12892,37 @@ a.chat-link,
   background: linear-gradient(90deg, #6C47FF, #F40752);
 }
 
-/* Match home timeline: 10px gap, full width (no side padding) */
+/* Discover post lists: same gap as home timeline, cards keep radius like home */
 .disc-feed,
-#disc-feed,
-#disc-pane-posts {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 10px !important;
-  padding: 4px 0 28px !important;
+#disc-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 28px;
   box-sizing: border-box;
+}
+#disc-pane-posts.disc-pane-active,
+#disc-pane-people.disc-pane-active,
+#disc-pane-products.disc-pane-active {
+  display: flex !important;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 28px;
+  box-sizing: border-box;
+}
+#disc-pane-posts:not(.disc-pane-active),
+#disc-pane-people:not(.disc-pane-active),
+#disc-pane-products:not(.disc-pane-active) {
+  display: none !important;
 }
 .disc-feed .poster,
 #disc-pane-posts .poster {
-  margin: 0 !important;
+  margin: 0;
   width: 100%;
   box-sizing: border-box;
-  border-radius: 0 !important;
-  border-left: none !important;
-  border-right: none !important;
+  /* same as home #feed-list .poster */
+  border-radius: 10px !important;
+  border: 0.5px solid rgb(220,220,220) !important;
 }
 
 .disc-creators-list { padding: 0 0 4px; }
