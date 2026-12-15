@@ -12597,8 +12597,8 @@ body.desktop-blocked #username-picker {
 }
 .prf-name-row .prf-verified,
 .prf-name-row svg.verif {
-  width: 32px !important;
-  height: 32px !important;
+  width: 18px !important;
+  height: 18px !important;
   flex-shrink: 0;
 }
 .disc-person-name .verif,
@@ -13020,11 +13020,23 @@ a.chat-link,
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px 6px 4px;
+  padding: 8px 12px 10px 4px;
   position: sticky;
   top: 0;
   background: var(--bg, #fff);
-  z-index: 5;
+  z-index: 50;
+  isolation: isolate;
+  box-shadow: 0 1px 0 var(--border, #ebe8e2);
+}
+#disc-pane-posts .poster,
+#disc-pane-posts .poster .cust-name,
+#disc-pane-posts .poster .post-avatar-link,
+#disc-pane-posts .poster .post-meta {
+  position: relative;
+  z-index: 1;
+}
+#disc-pane-posts .disc-interest-header {
+  z-index: 50;
 }
 .disc-interest-back {
   width: 36px; height: 36px;
@@ -13043,4 +13055,18 @@ a.chat-link,
   font-size: 15px;
   font-weight: 800;
   color: var(--text);
+}
+
+/* Profile name badge must stay 32px (feed .verif is 15px) */
+.prf-name-row .verif,
+.prf-name-row .prf-verified,
+.prf-name-row svg.verif,
+.prf-name-row svg.prf-verified,
+.prf-identity .verif,
+.prf-identity .prf-verified {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  flex-shrink: 0 !important;
 }
