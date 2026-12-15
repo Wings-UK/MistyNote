@@ -69,25 +69,111 @@
   };
 
   window.discClearAllRecent = function () {};
+  
   window.discTopicTap = function (nameOrBtn) {
     var t = typeof nameOrBtn === 'string'
       ? nameOrBtn
       : (nameOrBtn && nameOrBtn.getAttribute && nameOrBtn.getAttribute('data-interest')) ||
-        (nameOrBtn && nameOrBtn.textContent || '').replace(/^[^\w#]+/, '').trim();
-    var input = document.getElementById('disc-input');
-    if (input) {
-      input.value = t;
-      var x = document.getElementById('disc-x-btn');
-      if (x) x.style.display = '';
-    }
-    discTabName = 'posts';
-    document.querySelectorAll('.disc-tab').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.tab === 'posts');
-    });
-    discRunSearch(t);
+        (nameOrBtn && nameOrBtn.textContent || '').trim();
+    if (!t) return;
+    discShowInterestTimeline(t);
   };
 
-  window.discTab = function (name, el) {
+  async function discShowInterestTimeline(interest) {
+    discQuery = interest;
+    var home = document.getElementById('disc-home');
+    var results = document.getElementById('disc-results');
+    var tabs = document.getElementById('disc-tabs');
+    if (home) home.style.display = 'none';
+    if (results) results.style.display = '';
+    if (tabs) tabs.style.display = 'none'; // interest feed is posts only
+    discTabName = 'posts';
+    var postsPane = document.getElementById('disc-pane-posts');
+    var peoplePane = document.getElementById('disc-pane-people');
+    var productsPane = document.getElementById('disc-pane-products');
+    if (postsPane) postsPane.style.display = '';
+    if (peoplePane) peoplePane.style.display = 'none';
+    if (productsPane) productsPane.style.display = 'none';
+    if (!postsPane) return;
+    postsPane.innerHTML =
+      '<div class="disc-interest-header">' +
+        '<button type="button" class="disc-interest-back" onclick="discClear()" aria-label="Back">‹</button>' +
+        '<div class="disc-interest-header-text">' +
+          '<div class="disc-interest-header-label">Interest</div>' +
+          '<div class="disc-interest-header-name">' + esc(interest) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="disc-skeleton" style="height:100px;margin:12px;border-radius:14px"></div>'.repeat(2);
+
+    try {
+      // Prefer posts tagged with this interest
+      var res = await supabase
+        .from('posts')
+        .select('id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,' +
+          'user:users(id,username,avatar,location,is_verified,verified_until),' +
+          'reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),' +
+          'comments(count)')
+        .contains('interests', [interest])
+        .order('created_at', { ascending: false })
+        .limit(40);
+      if (res.error) {
+        // fallback: filter client-side from recent posts
+        res = await supabase
+          .from('posts')
+          .select('id,content,image,video,images,created_at,like_count,repost_count,views,user_id,interests,reposted_post_id,' +
+            'user:users(id,username,avatar,location,is_verified,verified_until),' +
+            'reposted_post:reposted_post_id(id,content,image,video,images,created_at,user_id,user:users(id,username,avatar,is_verified,verified_until)),' +
+            'comments(count)')
+          .order('created_at', { ascending: false })
+          .limit(120);
+        if (!res.error && res.data) {
+          res.data = res.data.filter(function (p) {
+            return Array.isArray(p.interests) && p.interests.indexOf(interest) >= 0;
+          });
+        }
+      }
+      if (res.error) throw res.error;
+      var posts = (res.data || []).slice().sort(function (a, b) {
+        var ea = (Number(a.like_count) || 0) + (Number(a.repost_count) || 0) * 1.6;
+        var eb = (Number(b.like_count) || 0) + (Number(b.repost_count) || 0) * 1.6;
+        return eb - ea;
+      });
+      // keep header, clear skeletons
+      var header = postsPane.querySelector('.disc-interest-header');
+      postsPane.innerHTML = '';
+      if (header) postsPane.appendChild(header);
+      else {
+        postsPane.insertAdjacentHTML('afterbegin',
+          '<div class="disc-interest-header">' +
+            '<button type="button" class="disc-interest-back" onclick="discClear()" aria-label="Back">‹</button>' +
+            '<div class="disc-interest-header-text">' +
+              '<div class="disc-interest-header-label">Interest</div>' +
+              '<div class="disc-interest-header-name">' + esc(interest) + '</div>' +
+            '</div></div>');
+      }
+      if (!posts.length) {
+        postsPane.insertAdjacentHTML('beforeend',
+          '<div class="disc-no-results"><strong>No posts yet</strong>Be the first to post in ' + esc(interest) + '</div>');
+        return;
+      }
+      if (typeof createFeedPost !== 'function') return;
+      posts.forEach(function (p) {
+        try {
+          var el = createFeedPost(p, false, null);
+          if (el) postsPane.appendChild(el);
+        } catch (e) {}
+      });
+      if (typeof checkLikedPosts === 'function') {
+        checkLikedPosts(posts.map(function (p) { return p.id; }));
+      }
+    } catch (e) {
+      console.warn('[disc interest feed]', e);
+      postsPane.innerHTML = '<div class="disc-no-results"><strong>Could not load posts</strong></div>';
+    }
+  }
+
+
+window.discTab = function (name, el) {
     discTabName = name || 'posts';
     document.querySelectorAll('.disc-tab').forEach(function (b) {
       b.classList.toggle('active', b.dataset.tab === discTabName);
@@ -128,63 +214,10 @@
     if (discHomeLoaded && !force) return;
     discHomeLoaded = true;
     await Promise.all([
-      loadDiscPulse(),
       loadDiscInterests(),
       loadDiscCreators(),
       loadDiscTopPosts(),
     ]);
-  }
-
-  // ── 1. Top 3 live Pulse markets by stake ──
-  async function loadDiscPulse() {
-    var section = document.getElementById('disc-pulse-section');
-    var list = document.getElementById('disc-pulse-list');
-    if (!section || !list) return;
-    try {
-      var nowIso = new Date().toISOString();
-      var res = await supabase
-        .from('predictions')
-        .select('id, title, closes_at, status, category, prediction_options(id, label, total_staked, odds)')
-        .eq('status', 'open')
-        .gt('closes_at', nowIso)
-        .limit(40);
-      if (res.error) throw res.error;
-      var rows = (res.data || []).map(function (p) {
-        var pool = 0;
-        (p.prediction_options || []).forEach(function (o) {
-          pool += Number(o.total_staked) || 0;
-        });
-        return { p: p, pool: pool };
-      }).filter(function (x) { return x.pool > 0; });
-      rows.sort(function (a, b) { return b.pool - a.pool; });
-      rows = rows.slice(0, 3);
-      if (!rows.length) {
-        section.style.display = 'none';
-        return;
-      }
-      section.style.display = '';
-      list.innerHTML = rows.map(function (x) {
-        var p = x.p;
-        var opts = (p.prediction_options || []).slice().sort(function (a, b) {
-          return (Number(b.total_staked) || 0) - (Number(a.total_staked) || 0);
-        }).slice(0, 2);
-        var chips = opts.map(function (o) {
-          return '<span class="disc-pulse-opt">' + esc(o.label || 'Option') +
-            ' · ' + fmt(Number(o.total_staked) || 0) + ' MP</span>';
-        }).join('');
-        return (
-          '<button type="button" class="disc-pulse-card" onclick="typeof openPrediction===\'function\'&&openPrediction(\'' + p.id + '\')">' +
-            '<div class="disc-pulse-live"><span class="disc-pulse-dot"></span>Live</div>' +
-            '<div class="disc-pulse-title">' + esc(p.title || 'Market') + '</div>' +
-            '<div class="disc-pulse-meta">Pool ' + fmt(x.pool) + ' MP</div>' +
-            '<div class="disc-pulse-opts">' + chips + '</div>' +
-          '</button>'
-        );
-      }).join('');
-    } catch (e) {
-      console.warn('[disc pulse]', e);
-      section.style.display = 'none';
-    }
   }
 
   // ── 2. Top 3 interests by engagement on tagged posts ──
@@ -225,21 +258,19 @@
           emojiMap[i.name] = i.emoji;
         });
       } catch (e) {}
-      var maxEng = Math.max.apply(null, top.map(function (t) { return t.eng; })) || 1;
-      row.innerHTML = top.map(function (t, i) {
-        var pct = Math.max(12, Math.round((t.eng / maxEng) * 100));
+      row.innerHTML = top.map(function (t) {
         return (
-          '<button type="button" class="disc-interest-chip" data-rank="' + (i + 1) + '" data-interest="' + esc(t.name) + '" onclick="discTopicTap(this)">' +
-            '<span class="disc-interest-rank">' + (i + 1) + '</span>' +
-            '<span class="disc-interest-name"><span class="disc-interest-emoji">' + (emojiMap[t.name] || '🔥') + '</span>' + esc(t.name) + '</span>' +
-            '<span class="disc-interest-n">' + fmt(t.n) + ' posts · ' + fmt(Math.round(t.eng)) + ' heat</span>' +
-            '<span class="disc-interest-heat">' +
-              '<span class="disc-interest-heat-val">' + pct + '%</span>' +
-              '<span class="disc-interest-bar"><i style="width:' + pct + '%"></i></span>' +
-            '</span>' +
+          '<button type="button" class="disc-interest-chip" data-interest="' + esc(t.name) + '">' +
+            '<span class="disc-interest-name">' + esc(t.name) + '</span>' +
+            '<span class="disc-interest-n">' + fmt(t.n) + ' post' + (t.n === 1 ? '' : 's') + '</span>' +
           '</button>'
         );
       }).join('');
+      row.querySelectorAll('.disc-interest-chip').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          discTopicTap(btn.getAttribute('data-interest'));
+        });
+      });
     } catch (e) {
       console.warn('[disc interests]', e);
       section.style.display = 'none';
