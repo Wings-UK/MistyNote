@@ -91,9 +91,12 @@
     var postsPane = document.getElementById('disc-pane-posts');
     var peoplePane = document.getElementById('disc-pane-people');
     var productsPane = document.getElementById('disc-pane-products');
-    if (postsPane) postsPane.style.display = '';
-    if (peoplePane) peoplePane.style.display = 'none';
-    if (productsPane) productsPane.style.display = 'none';
+    if (typeof discShowPane === 'function') discShowPane('posts');
+    else {
+      if (postsPane) { postsPane.style.display = 'flex'; postsPane.classList.add('disc-pane-active'); }
+      if (peoplePane) { peoplePane.style.display = 'none'; peoplePane.classList.remove('disc-pane-active'); }
+      if (productsPane) { productsPane.style.display = 'none'; productsPane.classList.remove('disc-pane-active'); }
+    }
     if (!postsPane) return;
     postsPane.innerHTML =
       '<div class="disc-interest-header">' +
@@ -178,12 +181,24 @@ window.discTab = function (name, el) {
     document.querySelectorAll('.disc-tab').forEach(function (b) {
       b.classList.toggle('active', b.dataset.tab === discTabName);
     });
-    ['posts', 'people', 'products'].forEach(function (t) {
-      var pane = document.getElementById('disc-pane-' + t);
-      if (pane) pane.style.display = t === discTabName ? '' : 'none';
-    });
+    discShowPane(discTabName);
     if (discQuery) discRunSearch(discQuery);
   };
+
+  
+  function discShowPane(active) {
+    ['posts', 'people', 'products'].forEach(function (t) {
+      var pane = document.getElementById('disc-pane-' + t);
+      if (!pane) return;
+      var on = t === active;
+      pane.classList.toggle('disc-pane-active', on);
+      pane.style.display = on ? 'flex' : 'none';
+      if (!on) {
+        // clear other panes so empty states never leak into the active tab
+        // keep people/products content if same query? clear is safer
+      }
+    });
+  }
 
   async function discRunSearch(q) {
     discQuery = q || '';
@@ -200,9 +215,12 @@ window.discTab = function (name, el) {
     if (home) home.style.display = 'none';
     if (results) results.style.display = '';
     if (tabs) tabs.style.display = 'flex';
+    discShowPane(discTabName);
+    // Clear inactive panes so "No posts found" never shows under People/Products
     ['posts', 'people', 'products'].forEach(function (t) {
+      if (t === discTabName) return;
       var pane = document.getElementById('disc-pane-' + t);
-      if (pane) pane.style.display = t === discTabName ? '' : 'none';
+      if (pane) pane.innerHTML = '';
     });
     if (discTabName === 'people') await discSearchPeople(discQuery);
     else if (discTabName === 'products') await discSearchProducts(discQuery);
@@ -481,7 +499,7 @@ window.discTab = function (name, el) {
       if (res.error) throw res.error;
       var rows = res.data || [];
       if (!rows.length) {
-        pane.innerHTML = '<div class="disc-no-results"><strong>No people found</strong></div>';
+        pane.innerHTML = '<div class="disc-no-results"><strong>No people found</strong>Try another name</div>';
         return;
       }
       var ids = rows.map(function (u) { return u.id; });
@@ -522,6 +540,6 @@ window.discTab = function (name, el) {
   async function discSearchProducts(q) {
     var pane = document.getElementById('disc-pane-products');
     if (!pane) return;
-    pane.innerHTML = '<div class="disc-no-results"><strong>No products yet</strong>Product search coming soon</div>';
+    pane.innerHTML = '<div class="disc-no-results"><strong>No products found</strong>Product search is coming soon</div>';
   }
 })();
