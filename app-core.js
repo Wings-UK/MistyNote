@@ -3007,7 +3007,7 @@ function ensureVerificationPage() {
       '<button class="back-btn" type="button" onclick="slideBack()">' +
         '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
       '</button>' +
-      '<h1 class="page-title">Verification</h1>' +
+      '<h1 class="page-title">MistyNote Pro</h1>' +
     '</header>' +
     '<div class="vk-body" id="verify-body"><div class="loading-pulse" style="height:200px;margin:16px;border-radius:14px"></div></div>';
   const app = document.getElementById('app') || document.body;
@@ -3024,63 +3024,203 @@ function injectVerificationStyles() {
   const s = document.createElement('style');
   s.id = 'vk-styles';
   s.textContent = `
-  .vk-body { padding: 12px 16px calc(28px + env(safe-area-inset-bottom,0px)); max-width: 520px; margin: 0 auto; }
+  .vk-body {
+    padding: 0 0 calc(32px + env(safe-area-inset-bottom,0px));
+    max-width: 520px; margin: 0 auto;
+  }
   .vk-hero {
-    background: linear-gradient(145deg, rgba(108,71,255,0.12), rgba(255,16,128,0.08));
-    border: 1px solid rgba(108,71,255,0.18);
-    border-radius: 18px; padding: 18px 16px; margin-bottom: 14px;
+    position: relative;
+    overflow: hidden;
+    margin: 0 0 8px;
+    padding: 28px 20px 24px;
+    background:
+      radial-gradient(120% 80% at 100% 0%, rgba(244,7,82,0.22), transparent 55%),
+      radial-gradient(90% 70% at 0% 100%, rgba(108,71,255,0.28), transparent 50%),
+      linear-gradient(165deg, #1a1228 0%, #0f0a18 100%);
+    color: #fff;
   }
-  .vk-hero-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-  .vk-title { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: var(--text,#111); margin: 0 0 6px; }
-  .vk-sub { font-size: 13px; line-height: 1.45; color: var(--text2,#666); margin: 0; }
+  .vk-hero::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,0.15));
+    pointer-events: none;
+  }
+  .vk-hero-inner { position: relative; z-index: 1; }
+  .vk-hero-kicker {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: rgba(255,255,255,0.7);
+    margin-bottom: 12px;
+  }
+  .vk-hero-kicker span {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #F40752; box-shadow: 0 0 0 3px rgba(244,7,82,0.25);
+  }
+  .vk-title {
+    font-size: 26px; font-weight: 800; letter-spacing: -0.6px;
+    line-height: 1.15; margin: 0 0 8px; color: #fff;
+  }
+  .vk-sub {
+    font-size: 14px; line-height: 1.5; margin: 0;
+    color: rgba(255,255,255,0.72); max-width: 34ch;
+  }
+  .vk-hero-row {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 14px; margin-top: 4px;
+  }
   .vk-pill {
-    flex-shrink:0; font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px;
-    letter-spacing: 0.02em;
+    flex-shrink: 0; font-size: 11px; font-weight: 800;
+    padding: 6px 11px; border-radius: 999px; letter-spacing: 0.02em;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
-  .vk-pill-on { background: rgba(0,196,140,0.14); color: #059669; }
-  .vk-pill-wait { background: rgba(108,71,255,0.12); color: #6C47FF; }
-  .vk-pill-off { background: rgba(0,0,0,0.06); color: #888; }
-  [data-theme="dark"] .vk-pill-off { background: rgba(255,255,255,0.08); color: #aaa; }
-  .vk-steps { display:flex; flex-direction:column; gap:10px; margin: 16px 0 8px; }
+  .vk-pill-on { background: rgba(16,185,129,0.22); color: #6ee7b7; }
+  .vk-pill-wait { background: rgba(255,255,255,0.14); color: #fff; }
+  .vk-pill-off { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.75); }
+
+  .vk-price {
+    margin: 18px 0 0;
+    display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  }
+  .vk-price-num {
+    font-size: 34px; font-weight: 800; letter-spacing: -1px; color: #fff;
+  }
+  .vk-price-unit {
+    font-size: 14px; font-weight: 650; color: rgba(255,255,255,0.65);
+  }
+  .vk-price-tag {
+    margin-left: auto;
+    font-size: 11px; font-weight: 800;
+    padding: 5px 9px; border-radius: 8px;
+    background: rgba(244,7,82,0.25); color: #fecdd3;
+  }
+
+  .vk-section {
+    padding: 8px 16px 4px;
+  }
+  .vk-section-label {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--text3,#8a8790);
+    margin: 14px 0 10px;
+  }
+
+  .vk-perks {
+    display: flex; flex-direction: column; gap: 0;
+    border: 1px solid var(--border,#ebe8e2);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--surface,#fff);
+  }
+  .vk-perk {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 14px 14px;
+    border-bottom: 1px solid var(--border,#ebe8e2);
+  }
+  .vk-perk:last-child { border-bottom: none; }
+  .vk-perk-icon {
+    width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(145deg, rgba(108,71,255,0.14), rgba(244,7,82,0.1));
+    color: #6C47FF; font-size: 16px;
+  }
+  .vk-perk-title {
+    font-size: 14px; font-weight: 750; color: var(--text,#111);
+    margin: 0 0 2px; letter-spacing: -0.2px;
+  }
+  .vk-perk-desc {
+    font-size: 12.5px; line-height: 1.4; color: var(--text3,#8a8790); margin: 0;
+  }
+
+  .vk-steps {
+    display: flex; flex-direction: column; gap: 0;
+    border: 1px solid var(--border,#ebe8e2);
+    border-radius: 16px; overflow: hidden;
+    background: var(--surface,#fff);
+  }
   .vk-step {
-    display:flex; gap:12px; align-items:flex-start;
-    background: var(--surface,#fff); border: 1px solid var(--border,#eee);
-    border-radius: 14px; padding: 14px;
+    display: flex; gap: 12px; align-items: center;
+    padding: 13px 14px;
+    border-bottom: 1px solid var(--border,#ebe8e2);
   }
+  .vk-step:last-child { border-bottom: none; }
   .vk-step-num {
-    width: 28px; height: 28px; border-radius: 50%; flex-shrink:0;
-    display:flex; align-items:center; justify-content:center;
-    font-size: 12px; font-weight: 800; background: rgba(108,71,255,0.12); color: #6C47FF;
+    width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 800;
+    background: var(--bg2,#f4f3f0); color: var(--text2,#666);
   }
-  .vk-step.done .vk-step-num { background: rgba(0,196,140,0.15); color: #059669; }
-  .vk-step-title { font-size: 14px; font-weight: 700; color: var(--text,#111); margin: 0 0 3px; }
-  .vk-step-desc { font-size: 12px; color: var(--text3,#888); line-height: 1.4; margin: 0; }
+  .vk-step.done .vk-step-num {
+    background: rgba(16,185,129,0.15); color: #059669;
+  }
+  .vk-step-title { font-size: 13.5px; font-weight: 750; color: var(--text,#111); margin: 0 0 1px; }
+  .vk-step-desc { font-size: 12px; color: var(--text3,#8a8790); margin: 0; }
+
   .vk-card {
-    background: var(--surface,#fff); border: 1px solid var(--border,#eee);
-    border-radius: 16px; padding: 16px; margin-bottom: 12px;
+    background: var(--surface,#fff);
+    border: 1px solid var(--border,#ebe8e2);
+    border-radius: 16px; padding: 16px;
+    margin: 12px 16px;
   }
-  .vk-card-label { font-size: 11px; font-weight: 700; color: var(--text3,#888); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px; }
+  .vk-card-label {
+    font-size: 11px; font-weight: 800; color: var(--text3,#8a8790);
+    text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;
+  }
   .vk-meta { font-size: 13px; color: var(--text2,#555); line-height: 1.5; }
-  .vk-meta b { color: var(--text,#111); font-weight: 700; }
+  .vk-meta b { color: var(--text,#111); font-weight: 750; }
+
   .vk-btn {
-    width: 100%; height: 48px; border: none; border-radius: 14px;
+    width: 100%; height: 52px; border: none; border-radius: 14px;
     font-size: 15px; font-weight: 800; font-family: inherit; cursor: pointer;
     display: flex; align-items: center; justify-content: center; gap: 8px;
-    margin-top: 10px;
+    margin-top: 12px;
+    letter-spacing: -0.2px;
   }
   .vk-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-  .vk-btn-primary { background: var(--accent,#6C47FF); color: #fff; }
+  .vk-btn-primary {
+    background: linear-gradient(135deg, #7c3aed 0%, #6C47FF 45%, #F40752 120%);
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(108,71,255,0.28);
+  }
   .vk-btn-soft { background: rgba(108,71,255,0.1); color: #6C47FF; }
-  .vk-btn-ghost { background: transparent; color: var(--text2,#666); border: 1px solid var(--border,#e5e5e5); }
-  .vk-note { font-size: 12px; color: var(--text3,#888); line-height: 1.45; margin-top: 10px; }
-  .vk-reject { background: rgba(255,59,92,0.08); border: 1px solid rgba(255,59,92,0.2); border-radius: 12px; padding: 12px; font-size: 13px; color: #c81e4a; margin-bottom: 12px; }
+  .vk-btn-ghost {
+    background: transparent; color: var(--text2,#666);
+    border: 1px solid var(--border,#e5e5e5);
+  }
+  .vk-note {
+    font-size: 12px; color: var(--text3,#8a8790); line-height: 1.45; margin-top: 10px;
+  }
+  .vk-reject {
+    margin: 12px 16px;
+    background: rgba(255,59,92,0.08); border: 1px solid rgba(255,59,92,0.2);
+    border-radius: 14px; padding: 13px 14px; font-size: 13px; color: #c81e4a;
+  }
   .vk-doc-thumb {
     width: 100%; max-height: 160px; object-fit: contain; border-radius: 12px;
-    background: #0a0a0f; border: 1px solid var(--border,#eee); margin-top: 8px;
+    background: #0a0a0f;
   }
-  .settings-verify-pill {
-    margin-left: auto; margin-right: 6px; font-size: 10px; font-weight: 800;
-    padding: 3px 8px; border-radius: 999px;
+  .vk-active-banner {
+    margin: 12px 16px 0;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(108,71,255,0.08));
+    border: 1px solid rgba(16,185,129,0.25);
+  }
+  .vk-active-banner strong {
+    display: block; font-size: 14px; font-weight: 800; color: var(--text);
+    margin-bottom: 2px;
+  }
+  .vk-active-banner span {
+    font-size: 12.5px; color: var(--text2); line-height: 1.4;
+  }
+  .vk-toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid var(--border,#ebe8e2);
+  }
+  .vk-toggle-row span { font-size: 14px; font-weight: 750; color: var(--text); }
+  .vk-fine {
+    margin: 8px 16px 0;
+    font-size: 11.5px; line-height: 1.45; color: var(--text3,#8a8790);
+    text-align: center;
   }
   `;
   document.head.appendChild(s);
@@ -3105,6 +3245,38 @@ function renderVerificationPage() {
   const step2Done = kyc === 'approved' || active;
   const step3Done = active || paid;
 
+  const perksHtml =
+    '<div class="vk-section">' +
+      '<div class="vk-section-label">What 1 MP unlocks for 30 days</div>' +
+      '<div class="vk-perks">' +
+        '<div class="vk-perk">' +
+          '<div class="vk-perk-icon">🛡️</div>' +
+          '<div><p class="vk-perk-title">Verified badge</p>' +
+          '<p class="vk-perk-desc">Purple shield on your name across posts, profile, and chat — instant trust.</p></div>' +
+        '</div>' +
+        '<div class="vk-perk">' +
+          '<div class="vk-perk-icon">💬</div>' +
+          '<div><p class="vk-perk-title">Chat to earn</p>' +
+          '<p class="vk-perk-desc">Turn on paid chat. Fans message free until you reply — then they pay. Unlock media for extra MP.</p></div>' +
+        '</div>' +
+        '<div class="vk-perk">' +
+          '<div class="vk-perk-icon">🛍️</div>' +
+          '<div><p class="vk-perk-title">Storefront access</p>' +
+          '<p class="vk-perk-desc">Open or keep your shop live for the full month. Sell products with a trusted profile.</p></div>' +
+        '</div>' +
+        '<div class="vk-perk">' +
+          '<div class="vk-perk-icon">📡</div>' +
+          '<div><p class="vk-perk-title">Wider post reach</p>' +
+          '<p class="vk-perk-desc">Your posts get a boost in Explore and Discover — more eyes, more engagement.</p></div>' +
+        '</div>' +
+        '<div class="vk-perk">' +
+          '<div class="vk-perk-icon">⭐</div>' +
+          '<div><p class="vk-perk-title">Creator priority</p>' +
+          '<p class="vk-perk-desc">Featured more often in Rising today and interest feeds while membership is active.</p></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
   let actions = '';
   let extra = '';
 
@@ -3122,91 +3294,98 @@ function renderVerificationPage() {
 
   if (active) {
     actions =
+      '<div class="vk-active-banner">' +
+        '<strong>Membership active</strong>' +
+        '<span>All Pro perks are on until <b>' + (untilStr || '—') + '</b>.</span>' +
+      '</div>' +
       '<div class="vk-card">' +
-        '<div class="vk-card-label">Your badge</div>' +
-        '<div class="vk-meta">Verified until <b>' + (untilStr || '—') + '</b>' +
-        (u.legal_full_name ? '<br>Legal name on file matches your ID.' : '') +
-        '</div>' +
+        '<div class="vk-card-label">Renew early</div>' +
+        '<div class="vk-meta">Extend another 30 days before it expires. You will not lose access mid-cycle.</div>' +
         '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Renew · 1 MP / 30 days</button>' +
-        '<div class="vk-card" style="margin-top:14px;text-align:left">' +
-          '<div style="font-weight:800;font-size:14px;margin-bottom:4px">Paid chat</div>' +
-          '<div style="font-size:12px;color:var(--text2);line-height:1.4;margin-bottom:10px">Fans message you free until you reply. After you reply, they pay per message. Your media can require unlock.</div>' +
-          '<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;font-weight:700">' +
-            '<span>Enable Paid chat</span>' +
-            '<input type="checkbox" id="vk-paid-chat-toggle" ' + (u.paid_chat_enabled ? 'checked ' : '') + 'onchange="togglePaidChat(this.checked)" />' +
-          '</label>' +
+        '<div class="vk-toggle-row">' +
+          '<div>' +
+            '<span>Paid chat</span>' +
+            '<p class="vk-note" style="margin:4px 0 0">Earn when people message you</p>' +
+          '</div>' +
+          '<input type="checkbox" id="vk-paid-chat-toggle" ' + (u.paid_chat_enabled ? 'checked ' : '') +
+            'onchange="togglePaidChat(this.checked)">' +
         '</div>' +
-
-        '<p class="vk-note">Renew before expiry to keep the badge on your profile and posts.</p>' +
       '</div>';
   } else if (kyc === 'pending') {
     actions =
       '<div class="vk-card">' +
-        '<div class="vk-card-label">Next</div>' +
-        '<div class="vk-meta">We are reviewing your ID. This usually takes a short time.</div>' +
+        '<div class="vk-card-label">Under review</div>' +
+        '<div class="vk-meta">Your ID is with MistyNote staff. You can pay 1 MP now so the badge and perks activate the moment you are approved.</div>' +
         (paid
-          ? '<p class="vk-note" style="color:#059669;font-weight:700">1 MP already paid — badge activates when approved.</p>'
-          : '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Pay 1 MP now</button>' +
-            '<p class="vk-note">Paying now means activation is faster once KYC is approved.</p>') +
+          ? '<p class="vk-note" style="color:#059669;font-weight:700">Payment received. Activation follows approval.</p>'
+          : '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Pay 1 MP · Unlock Pro</button>') +
       '</div>';
   } else if (kyc === 'approved') {
     actions =
       '<div class="vk-card">' +
-        '<div class="vk-card-label">Almost done</div>' +
-        '<div class="vk-meta">Your ID is approved' +
-        (u.legal_full_name ? ' as <b>' + String(u.legal_full_name).replace(/</g,'&lt;') + '</b>' : '') +
-        '. Pay <b>1 MP</b> for a 30-day verification badge.</div>' +
+        '<div class="vk-card-label">ID approved</div>' +
+        '<div class="vk-meta">You are cleared. Pay <b>1 MP</b> to turn on the badge, storefront month, chat-to-earn, and reach boost for 30 days.</div>' +
         (paid
           ? '<p class="vk-note" style="color:#059669;font-weight:700">Payment received. An admin will activate your badge shortly — or it activates with your next grant.</p>' +
             '<p class="vk-note">If the badge is still off, contact support / wait for admin activation.</p>'
-          : '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Pay 1 MP · Get badge</button>') +
+          : '<button type="button" class="vk-btn vk-btn-primary" id="vk-pay-btn" onclick="handlePayVerification()">Pay 1 MP · Unlock Pro</button>') +
       '</div>';
   } else {
-    // none or rejected → upload
     actions =
       '<div class="vk-card">' +
-        '<div class="vk-card-label">Government ID</div>' +
-        '<div class="vk-meta">Upload a clear photo of your national ID, passport, or driver’s licence. One ID per account. Name on the ID must be unique on MistyNote.</div>' +
+        '<div class="vk-card-label">Start with your ID</div>' +
+        '<div class="vk-meta">Upload a clear photo of your national ID, passport, or driver’s licence. One ID per account. The legal name must be unique on MistyNote.</div>' +
         '<button type="button" class="vk-btn vk-btn-primary" id="vk-upload-btn" onclick="startKycUpload()">Upload government ID</button>' +
-        '<p class="vk-note">Photos only · stored securely · reviewed by MistyNote staff.</p>' +
+        '<p class="vk-note">Photos only · stored securely · reviewed by staff.</p>' +
       '</div>';
   }
 
-  // If approved+paid but badge not active, still show upload only if rejected/none
-  if ((kyc === 'none' || !kyc) && !active) {
-    // already have upload in actions
-  }
+  const pageTitle = document.querySelector('#page-verify .page-title');
+  if (pageTitle) pageTitle.textContent = 'MistyNote Pro';
 
   body.innerHTML =
     '<div class="vk-hero">' +
-      '<div class="vk-hero-top">' +
-        '<div>' +
-          '<h2 class="vk-title">Get verified</h2>' +
-          '<p class="vk-sub">Purple shield on your name. Builds trust when you sell, post, and connect.</p>' +
+      '<div class="vk-hero-inner">' +
+        '<div class="vk-hero-row">' +
+          '<div>' +
+            '<div class="vk-hero-kicker"><span></span> Membership</div>' +
+            '<h2 class="vk-title">One payment.<br>A full month of power.</h2>' +
+            '<p class="vk-sub">Badge, earnings, shop, and reach — built for creators who take MistyNote seriously.</p>' +
+          '</div>' +
+          '<span class="vk-pill ' + st.cls + '">' + st.text + '</span>' +
         '</div>' +
-        '<span class="vk-pill ' + st.cls + '">' + st.text + '</span>' +
+        '<div class="vk-price">' +
+          '<span class="vk-price-num">1 MP</span>' +
+          '<span class="vk-price-unit">/ 30 days</span>' +
+          '<span class="vk-price-tag">Best value</span>' +
+        '</div>' +
       '</div>' +
     '</div>' +
 
-    '<div class="vk-steps">' +
-      '<div class="vk-step' + (step1Done ? ' done' : '') + '">' +
-        '<div class="vk-step-num">' + (step1Done ? '✓' : '1') + '</div>' +
-        '<div><p class="vk-step-title">Upload ID</p><p class="vk-step-desc">One government ID photo</p></div>' +
-      '</div>' +
-      '<div class="vk-step' + (step2Done ? ' done' : '') + '">' +
-        '<div class="vk-step-num">' + (step2Done ? '✓' : '2') + '</div>' +
-        '<div><p class="vk-step-title">Staff review</p><p class="vk-step-desc">We confirm your details</p></div>' +
-      '</div>' +
-      '<div class="vk-step' + (step3Done || active ? ' done' : '') + '">' +
-        '<div class="vk-step-num">' + (active ? '✓' : '3') + '</div>' +
-        '<div><p class="vk-step-title">Pay 1 MP / month</p><p class="vk-step-desc">Badge stays on for 30 days</p></div>' +
+    perksHtml +
+
+    '<div class="vk-section">' +
+      '<div class="vk-section-label">How it works</div>' +
+      '<div class="vk-steps">' +
+        '<div class="vk-step' + (step1Done ? ' done' : '') + '">' +
+          '<div class="vk-step-num">' + (step1Done ? '✓' : '1') + '</div>' +
+          '<div><p class="vk-step-title">Upload ID</p><p class="vk-step-desc">One government ID photo</p></div>' +
+        '</div>' +
+        '<div class="vk-step' + (step2Done ? ' done' : '') + '">' +
+          '<div class="vk-step-num">' + (step2Done ? '✓' : '2') + '</div>' +
+          '<div><p class="vk-step-title">Staff review</p><p class="vk-step-desc">We confirm your identity</p></div>' +
+        '</div>' +
+        '<div class="vk-step' + (step3Done || active ? ' done' : '') + '">' +
+          '<div class="vk-step-num">' + (active ? '✓' : '3') + '</div>' +
+          '<div><p class="vk-step-title">Pay 1 MP</p><p class="vk-step-desc">Pro stays on for 30 days</p></div>' +
+        '</div>' +
       '</div>' +
     '</div>' +
 
     extra +
-    actions;
+    actions +
+    '<p class="vk-fine">Cancel anytime by not renewing. Existing KYC stays on file. Logic for each perk rolls out after this UI.</p>';
 }
-
 
 
 async function togglePaidChat(enabled) {
