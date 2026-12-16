@@ -379,7 +379,7 @@ function injectProfileStyles() {
     /* ── IDENTITY ── */
     .prf-identity { padding:12px 16px 0; position:relative; z-index:2; }
     .prf-name { font-size:21px; font-weight:700; color:var(--text); margin:0; line-height:1.2; }
-    .prf-name-row { display:flex; align-items:center; gap:8px; flex-wrap:nowrap; } .prf-name-row .prf-name { min-width:0; } .prf-name-row .prf-verified { width:32px !important; height:32px !important; }
+    .prf-name-row { display:flex; align-items:center; gap:8px; flex-wrap:nowrap; } .prf-name-row .prf-name { min-width:0; } .prf-name-row .prf-verified { width:18px !important; height:18px !important; }
     .prf-verified svg { display:block; }
     .prf-handle { font-size:14px; color:var(--text2); margin-top:3px; }
     /* ── LOCATION + QR ── */
@@ -606,7 +606,7 @@ async function renderMyProfile() {
       <div class="prf-identity">
         <div class="prf-name-row">
           <h1 class="prf-name">${escHtml(profile.username || 'User')}</h1>
-          ${verifiedBadgeHtml(profile, 32)}
+          ${verifiedBadgeHtml(profile, 18)}
         </div>
         ${profile.bio ? `<p class="prf-bio">${escHtml(profile.bio)}</p>` : ''}
         ${profile.location ? `<p class="prf-location"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="vertical-align:-1px;margin-right:3px"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="currentColor"/></svg>${escHtml(profile.location)}</p>` : ''}
@@ -1059,7 +1059,7 @@ async function showUserProfile(userId, tapEl) {
         <div class="prf-identity" style="padding-top:8px">
           <div class="prf-name-row">
             <h1 class="prf-name">${escHtml(profile.username || 'User')}</h1>
-            ${verifiedBadgeHtml(profile, 32)}
+            ${verifiedBadgeHtml(profile, 18)}
           </div>
           ${typeof isAccountRestricted === 'function' && isAccountRestricted(profile) ? `<div class="prf-restricted-banner">${escHtml(typeof accountRestrictionMessage === 'function' ? accountRestrictionMessage(profile) : 'This account is restricted.')}</div>` : ''}
           ${profile.bio ? `<p class="prf-bio">${escHtml(profile.bio)}</p>` : ''}
