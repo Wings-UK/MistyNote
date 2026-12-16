@@ -2090,7 +2090,7 @@
 
           </div>
 
-          <span class="ca-topbar-title">MistyPoints</span>
+          <span class="ca-topbar-title">Wallet</span>
 
         </div>
 
@@ -2112,7 +2112,7 @@
 
       <div class="wlt-balance-block ca-balance-block">
 
-        <div class="ca-balance-label">MistyPoints Balance</div>
+        <div class="ca-balance-label">Balance</div>
 
         <div class="wlt-balance-row ca-balance-row">
 
@@ -2796,116 +2796,45 @@
 
   <!-- SHEET: BUY POINTS (Squad by GTC) -->
 
-  <div class="wlt-sheet hidden" id="sheet-add" role="dialog" aria-label="Buy MistyPoints">
-
+    <div class="wlt-sheet hidden" id="sheet-add" role="dialog" aria-label="Buy MistyPoints">
     <div class="wlt-sheet-backdrop" onclick="closeWalletSheet('add')"></div>
-
-    <div class="wlt-sheet-body">
-
+    <div class="wlt-sheet-body mn-buy-sheet">
       <div class="wlt-sheet-handle"></div>
-
-      <div class="wlt-sheet-header">
-
-        <button class="wlt-sheet-close" onclick="closeWalletSheet('add')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
-
-        <h2 class="wlt-sheet-title">Buy MistyPoints</h2>
-
+      <div class="wlt-sheet-header mn-buy-header">
+        <button class="wlt-sheet-close" onclick="closeWalletSheet('add')" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+        <h2 class="wlt-sheet-title">Add MP</h2>
         <div style="width:36px"></div>
-
       </div>
 
-      <div class="wlt-amount-entry">
+      <div class="mn-buy-region" id="mn-buy-region">
+        <button type="button" class="mn-region-btn active" data-region="NG" onclick="setBuyRegion('NG')">Nigeria ₦</button>
+        <button type="button" class="mn-region-btn" data-region="INTL" onclick="setBuyRegion('INTL')">International $</button>
+      </div>
 
-        <div class="wlt-amount-display">
-
-          <span class="wlt-amount-currency">MP</span>
-
-          <input class="wlt-amount-input" id="add-amount-input" type="tel" placeholder="0" inputmode="decimal" oninput="updateBuyPointsPreview(this.value)">
-
+      <div class="mn-buy-amount">
+        <div class="mn-buy-label">Amount</div>
+        <div class="mn-buy-input-row">
+          <span class="mn-buy-prefix">MP</span>
+          <input id="add-amount-input" class="mn-buy-input" type="tel" inputmode="decimal" placeholder="0" autocomplete="off" oninput="updateBuyPointsPreview(this.value)">
         </div>
-
-        <div class="wlt-balance-hint" id="buy-pts-preview">Enter how many MistyPoints to buy</div>
-
-        <div class="wlt-quick-amounts">
-
-          <button class="wlt-qa" onclick="setQuickAmount('add',1)">MP 1</button>
-
-          <button class="wlt-qa" onclick="setQuickAmount('add',2)">MP 2</button>
-
-          <button class="wlt-qa" onclick="setQuickAmount('add',5)">MP 5</button>
-
-          <button class="wlt-qa" onclick="setQuickAmount('add',10)">MP 10</button>
-
-          <button class="wlt-qa" onclick="setQuickAmount('add',20)">MP 20</button>
-
-        </div>
-
+        <div class="mn-buy-preview" id="buy-pts-preview">Choose a pack or enter an amount</div>
       </div>
 
-      <p class="wlt-sheet-sublabel">Pay via</p>
-
-      <div class="wlt-pay-methods">
-
-        <button class="wlt-pay-method" onclick="initiateBuyPoints()">
-
-          <div class="wlt-pay-method-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="2" y="5" width="20" height="14" rx="2" stroke="currentColor" stroke-width="2"/><path d="M2 10h20" stroke="currentColor" stroke-width="2"/></svg></div>
-
-          <div class="wlt-pay-method-info"><div class="wlt-pay-method-name">Debit / Credit Card</div><div class="wlt-pay-method-sub">Visa, Mastercard, Verve</div></div>
-
-          <div class="wlt-pay-method-badge">Instant</div>
-
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-
-        </button>
-
-        <button class="wlt-pay-method" onclick="initiateBuyPoints()">
-
-          <div class="wlt-pay-method-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
-
-          <div class="wlt-pay-method-info"><div class="wlt-pay-method-name">Bank Transfer</div><div class="wlt-pay-method-sub">Pay with your bank app</div></div>
-
-          <div class="wlt-pay-method-badge">Auto-confirm</div>
-
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-
-        </button>
-
-        <button class="wlt-pay-method" onclick="initiateBuyPoints()">
-
-          <div class="wlt-pay-method-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="5" y="2" width="14" height="20" rx="2" stroke="currentColor" stroke-width="2"/><path d="M12 18h.01" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
-
-          <div class="wlt-pay-method-info"><div class="wlt-pay-method-name">USSD</div><div class="wlt-pay-method-sub">*737#, *901#, *966#</div></div>
-
-          <div class="wlt-pay-method-badge">No internet</div>
-
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-
-        </button>
-
-        <button class="wlt-pay-method" onclick="initiateBuyPoints()">
-
-          <div class="wlt-pay-method-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-
-          <div class="wlt-pay-method-info"><div class="wlt-pay-method-name">Mobile Money</div><div class="wlt-pay-method-sub">MTN MoMo, Airtel, OPay</div></div>
-
-          <div class="wlt-pay-method-badge">Popular</div>
-
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-
-        </button>
-
+      <div class="mn-buy-packs" id="mn-buy-packs">
+        <button type="button" class="mn-pack" onclick="setQuickAmount('add',1)" data-pts="1"><b>1</b><span>MP</span></button>
+        <button type="button" class="mn-pack" onclick="setQuickAmount('add',2)" data-pts="2"><b>2</b><span>MP</span></button>
+        <button type="button" class="mn-pack" onclick="setQuickAmount('add',5)" data-pts="5"><b>5</b><span>MP</span></button>
+        <button type="button" class="mn-pack" onclick="setQuickAmount('add',10)" data-pts="10"><b>10</b><span>MP</span></button>
+        <button type="button" class="mn-pack" onclick="setQuickAmount('add',20)" data-pts="20"><b>20</b><span>MP</span></button>
       </div>
 
-      <div class="wlt-security-note">
-
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="currentColor" stroke-width="2"/></svg>
-
-        Secured by Squad · CBN Licensed
-
-      </div>
-
+      <button type="button" class="mn-buy-cta" id="mn-buy-cta" onclick="initiateBuyPoints()">
+        Continue to pay
+      </button>
+      <p class="mn-buy-secure" id="mn-buy-secure-note">Secured by Flutterwave · Methods match your region</p>
     </div>
-
   </div>
 
   <!-- SHEET: PAY BILLS (CheapData) -->
@@ -3352,7 +3281,7 @@
 
     
     <!-- PAGE: VERIFICATION / KYC -->
-    <section class="page slide-page no-header-page" id="page-verify">
+    <section class="page slide-page" id="page-verify">
       <header class="page-header">
         <button class="back-btn" type="button" onclick="slideBack()">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M19 12H5M12 5l-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
