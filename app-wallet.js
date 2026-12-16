@@ -1629,179 +1629,165 @@ function setQuickAmount(context, points) {
 // Shows the naira cost: MP x BUY_RATE (live KWD x 1.01 — 1% fee)
 
 function updateBuyPointsPreview(val) {
-
   var pts  = parseFloat(val) || 0;
-
   var hint = document.getElementById('buy-pts-preview');
-
+  var cta  = document.getElementById('mn-buy-cta');
   if (!hint) return;
-
+  document.querySelectorAll('.mn-pack').forEach(function(p) {
+    p.classList.toggle('active', Number(p.getAttribute('data-pts')) === pts);
+  });
   if (pts <= 0) {
-
-    hint.textContent = 'Enter how many MistyPoints to buy';
-
+    hint.textContent = 'Choose a pack or enter an amount';
+    if (cta) cta.textContent = 'Continue to pay';
     return;
-
   }
-
-  var cost = Math.round(pts * BUY_RATE);
-
-  hint.textContent = 'You will spend ' + fmtNgn(cost);
-
+  var region = getBuyRegion();
+  if (region === 'INTL') {
+    var usd = pointsToUsd(pts);
+    hint.textContent = 'You pay $' + usd.toFixed(2) + ' · card only';
+    if (cta) cta.textContent = 'Pay $' + usd.toFixed(2);
+  } else {
+    var cost = Math.round(pts * BUY_RATE);
+    hint.textContent = 'You pay ₦' + Number(cost).toLocaleString('en-NG') + ' · local methods';
+    if (cta) cta.textContent = 'Pay ₦' + Number(cost).toLocaleString('en-NG');
+  }
 }
 
-// ── BUY POINTS VIA FLUTTERWAVE ────────────────────────────────────────────────
+var BUY_REGION = null; // 'NG' | 'INTL'
+var USD_NGN = 1600;    // fallback FX
 
-// Inline modal — user never leaves the page.
+function getBuyRegion() {
+  if (BUY_REGION === 'NG' || BUY_REGION === 'INTL') return BUY_REGION;
+  try {
+    var pref = localStorage.getItem('mn_pay_region');
+    if (pref === 'NG' || pref === 'INTL') { BUY_REGION = pref; return pref; }
+  } catch (e) {}
+  var phone = '';
+  try {
+    phone = String((currentProfile && currentProfile.phone) || (currentUser && currentUser.phone) || '');
+  } catch (e) {}
+  if (/^(\+?234)/.test(phone.replace(/\s/g, ''))) {
+    BUY_REGION = 'NG';
+    return 'NG';
+  }
+  var lang = String(navigator.language || '').toLowerCase();
+  if (lang === 'en-ng' || lang.indexOf('-ng') >= 0) {
+    BUY_REGION = 'NG';
+    return 'NG';
+  }
+  BUY_REGION = 'INTL';
+  return 'INTL';
+}
+
+function setBuyRegion(region) {
+  if (region !== 'NG' && region !== 'INTL') return;
+  BUY_REGION = region;
+  try { localStorage.setItem('mn_pay_region', region); } catch (e) {}
+  document.querySelectorAll('.mn-region-btn').forEach(function(btn) {
+    btn.classList.toggle('active', btn.getAttribute('data-region') === region);
+  });
+  var note = document.getElementById('mn-buy-secure-note');
+  if (note) {
+    note.textContent = region === 'NG'
+      ? 'Nigeria · Card, transfer, USSD via Flutterwave'
+      : 'International · Card only via Flutterwave';
+  }
+  var input = document.getElementById('add-amount-input');
+  updateBuyPointsPreview(input ? input.value : '0');
+}
+
+function pointsToUsd(pts) {
+  // 1 MP priced at NGN BUY_RATE → convert to USD
+  var ngn = pts * BUY_RATE;
+  var rate = USD_NGN > 0 ? USD_NGN : 1600;
+  var usd = ngn / rate;
+  // floor to 2 decimals, min $0.50 for tiny amounts
+  return Math.max(0.5, Math.round(usd * 100) / 100);
+}
+
+async function syncUsdNgnRate() {
+  try {
+    var res = await fetch('https://open.er-api.com/v6/latest/USD');
+    var data = await res.json();
+    var n = data && data.rates && data.rates.NGN;
+    if (n && n > 0) USD_NGN = n;
+  } catch (e) {}
+}
+
+// Patch openWalletSheet for add to init region
+var _origOpenWalletSheetAdd = null;
 
 const FLW_PUBLIC_KEY = 'FLWPUBK-7bcaf5697d2ee4a2a4437f3ec59cbe22-X';
 
 function initiateBuyPoints() {
-
   var ptInput = document.getElementById('add-amount-input');
-
   var points  = parseFloat((ptInput ? ptInput.value : '') || '0');
-
   if (!points || points <= 0) { showToast('Enter how many points to buy'); return; }
-
   if (!currentUser) { showToast('Please sign in first'); return; }
 
-  var ngnAmount = pointsToNgn(points); // internal only — never shown to user
-
-  // Load Flutterwave inline script once then run payment
+  var region = getBuyRegion();
+  var payload = region === 'INTL'
+    ? { points: points, currency: 'USD', amount: pointsToUsd(points), payment_options: 'card' }
+    : { points: points, currency: 'NGN', amount: Math.round(pointsToNgn(points)), payment_options: 'card,banktransfer,ussd' };
 
   if (typeof FlutterwaveCheckout === 'undefined') {
-
     loadScript('https://checkout.flutterwave.com/v3.js', function() {
-
-      runFlutterwavePayment(points, ngnAmount);
-
+      runFlutterwavePayment(payload);
     });
-
   } else {
-
-    runFlutterwavePayment(points, ngnAmount);
-
+    runFlutterwavePayment(payload);
   }
-
 }
 
-function runFlutterwavePayment(points, ngnAmount) {
-
+function runFlutterwavePayment(payload) {
+  var points = payload.points;
   var txRef = 'MN-' + currentUser.id + '-' + Date.now();
-
   FlutterwaveCheckout({
-
-    public_key:      FLW_PUBLIC_KEY,
-
-    tx_ref:          txRef,
-
-    amount:          Math.round(ngnAmount),  // NGN whole number — Flutterwave does not use kobo
-
-    currency:        'NGN',
-
-    payment_options: 'card,banktransfer,ussd',
-
+    public_key: FLW_PUBLIC_KEY,
+    tx_ref: txRef,
+    amount: payload.currency === 'USD' ? payload.amount : Math.round(payload.amount),
+    currency: payload.currency,
+    payment_options: payload.payment_options,
     meta: {
-
       user_id: currentUser.id,
-
-      points:  points,
-
-      source:  'mistynote_wallet',
-
+      points: points,
+      source: 'mistynote_wallet',
+      region: payload.currency === 'USD' ? 'INTL' : 'NG',
     },
-
     customer: {
-
       email: currentUser.email,
-
-      name:  (currentUser.user_metadata && currentUser.user_metadata.full_name) || currentUser.email,
-
+      name: (currentUser.user_metadata && currentUser.user_metadata.full_name) || currentUser.email,
     },
-
     customizations: {
-
-      title:       'MistyNote',
-
-      description: 'Buy MistyPoints',
-
-      logo:        'https://mistynote.pages.dev/icon-192.png',
-
+      title: 'MistyNote',
+      description: 'Buy ' + points + ' MP',
+      logo: 'https://mistynote.pages.dev/icon-192.png',
     },
-
     callback: async function(response) {
-
-      // Log response for debugging
       console.log('Flutterwave callback response:', JSON.stringify(response));
-
-      // Flutterwave returns status as 'successful', 'completed', or transaction_id present
-      var isSuccess = response.status === 'successful'
-        || response.status === 'completed'
-        || response.status === 'success'
-        || (response.transaction_id && response.transaction_id > 0);
-
-      if (isSuccess) {
-
-        closeWalletSheet('add');
-
-        showToast('Verifying payment…');
-
+      var ok = response && (
+        response.status === 'successful' ||
+        response.status === 'completed' ||
+        response.charge_response_code === '00' ||
+        !!response.transaction_id
+      );
+      if (ok) {
         try {
-
           await creditPointsFlutterwave(txRef, points);
-
-          showToast(fmtPts(points) + ' added to your wallet ✓');
-
-          syncWalletBalance();
-
-          refreshTransactionList();
-
         } catch (e) {
-
           console.error('creditPointsFlutterwave error:', e);
-
-          showToast('Payment received — points will reflect shortly');
-
+          showToast('Payment received — balance updates shortly');
         }
-
       } else {
-
-        console.warn('Flutterwave non-success status:', response.status);
-
-        showToast('Payment was not completed — status: ' + response.status);
-
+        console.warn('Flutterwave non-success status:', response && response.status);
+        showToast('Payment not completed');
       }
-
     },
-
-    onclose: function() {
-
-      // User closed modal without paying — no action needed
-
-    },
-
+    onclose: function() {},
   });
-
 }
 
-async function creditPointsFlutterwave(txRef, points) {
-
-  // Calls Supabase Edge Function which verifies with Flutterwave server-side
-
-  // then credits the wallet via RPC — prevents any client-side manipulation
-
-  var res = await supabase.functions.invoke('credit-points', {
-
-    body: { tx_ref: txRef, points: points, user_id: currentUser.id, gateway: 'flutterwave' }
-
-  });
-
-  if (res.error) throw res.error;
-
-}
-
-// Kept for legacy references — no-ops
+function showFlutterwaveLoader() {}
 
 function showFlutterwaveLoader() {}
 
@@ -3566,16 +3552,12 @@ async function reportProfile() {
 
   try {
 
-    await supabase.from('reports').insert({
-
+    await supabase.from('content_reports').insert({
       reporter_id: currentUser.id,
-
       reported_user_id: shareSheetProfile.id,
-
-      type: 'profile',
-
-      created_at: new Date().toISOString()
-
+      target_type: 'profile',
+      reason: 'profile_report',
+      status: 'open',
     });
 
   } catch(e) { /* table may not exist yet */ }
