@@ -11,6 +11,16 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
 
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0c0b10">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MistyNote">
+  <meta name="application-name" content="MistyNote">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png">
+
 
   <meta name="HandheldFriendly" content="true">
 
@@ -5594,6 +5604,23 @@
     </div>
 
     <script src="/app-predict.js"></script>
+
+
+<!-- PWA Add to Home -->
+<div id="a2hs-banner" class="a2hs-banner hidden" role="dialog" aria-label="Install MistyNote">
+  <div class="a2hs-inner">
+    <img class="a2hs-icon" src="/icons/icon-192.png" alt="" width="44" height="44" onerror="this.style.display='none'">
+    <div class="a2hs-text">
+      <strong>Install MistyNote</strong>
+      <span id="a2hs-sub">Add to your home screen for the full app experience</span>
+    </div>
+    <button type="button" class="a2hs-btn" id="a2hs-install-btn">Install</button>
+    <button type="button" class="a2hs-x" id="a2hs-dismiss-btn" aria-label="Dismiss">×</button>
+  </div>
+  <div id="a2hs-ios-hint" class="a2hs-ios hidden">
+    Tap <strong>Share</strong> <span class="a2hs-ios-share">⬆</span> then <strong>Add to Home Screen</strong>
+  </div>
+</div>
 
 </body>
 
