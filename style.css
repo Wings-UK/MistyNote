@@ -13240,3 +13240,69 @@ a.chat-link,
   margin: 0 20px 8px;
   line-height: 1.4;
 }
+
+/* ══ Add to Home Screen banner ══ */
+.a2hs-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  z-index: 1200;
+  background: #0c0b10;
+  color: #fff;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+  padding: 12px 12px 12px 14px;
+  animation: a2hsIn 0.28s ease;
+}
+.a2hs-banner.hidden { display: none !important; }
+@keyframes a2hsIn {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.a2hs-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.a2hs-icon {
+  width: 44px; height: 44px; border-radius: 12px;
+  object-fit: cover; flex-shrink: 0;
+  background: #1a1820;
+}
+.a2hs-text {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.a2hs-text strong {
+  font-size: 14px; font-weight: 800; letter-spacing: -0.2px;
+}
+.a2hs-text span {
+  font-size: 12px; color: rgba(255,255,255,0.65); line-height: 1.3;
+}
+.a2hs-btn {
+  flex-shrink: 0;
+  height: 36px; padding: 0 14px;
+  border: none; border-radius: 10px;
+  background: linear-gradient(135deg, #6C47FF, #F40752);
+  color: #fff; font-size: 13px; font-weight: 800;
+  font-family: inherit; cursor: pointer;
+}
+.a2hs-x {
+  flex-shrink: 0;
+  width: 32px; height: 32px;
+  border: none; background: transparent;
+  color: rgba(255,255,255,0.55);
+  font-size: 22px; line-height: 1;
+  cursor: pointer; font-family: inherit;
+}
+.a2hs-ios {
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  font-size: 12.5px; color: rgba(255,255,255,0.8); line-height: 1.4;
+}
+.a2hs-ios.hidden { display: none !important; }
+.a2hs-ios-share { display: inline-block; transform: translateY(1px); }
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .a2hs-banner { display: none !important; }
+}
