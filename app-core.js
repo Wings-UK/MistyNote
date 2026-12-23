@@ -3465,3 +3465,127 @@ function showSettings() {
   }, 50);
 }
 
+
+
+/* ══════════════════════════════════════════
+   PWA — Add to Home Screen
+══════════════════════════════════════════ */
+(function initMistyNotePWA() {
+  if (typeof window === 'undefined') return;
+
+  // Register service worker (needed for Chrome install prompt)
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function (err) {
+        console.warn('[PWA] SW register failed', err);
+      });
+    });
+  }
+
+  var deferredPrompt = null;
+  var DISMISS_KEY = 'mn_a2hs_dismissed_at';
+  var DISMISS_DAYS = 14;
+
+  function isStandalone() {
+    return window.matchMedia('(display-mode: standalone)').matches
+      || window.navigator.standalone === true
+      || document.referrer.indexOf('android-app://') === 0;
+  }
+
+  function isIOS() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function wasDismissedRecently() {
+    try {
+      var t = Number(localStorage.getItem(DISMISS_KEY) || 0);
+      if (!t) return false;
+      return (Date.now() - t) < DISMISS_DAYS * 864e5;
+    } catch (e) { return false; }
+  }
+
+  function showBanner(mode) {
+    var el = document.getElementById('a2hs-banner');
+    if (!el || isStandalone()) return;
+    if (wasDismissedRecently()) return;
+    el.classList.remove('hidden');
+    var iosHint = document.getElementById('a2hs-ios-hint');
+    var btn = document.getElementById('a2hs-install-btn');
+    var sub = document.getElementById('a2hs-sub');
+    if (mode === 'ios') {
+      if (iosHint) iosHint.classList.remove('hidden');
+      if (btn) btn.style.display = 'none';
+      if (sub) sub.textContent = 'Works best as an app on your home screen';
+    } else {
+      if (iosHint) iosHint.classList.add('hidden');
+      if (btn) btn.style.display = '';
+      if (sub) sub.textContent = 'Add to your home screen for the full app experience';
+    }
+  }
+
+  function hideBanner(persist) {
+    var el = document.getElementById('a2hs-banner');
+    if (el) el.classList.add('hidden');
+    if (persist) {
+      try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch (e) {}
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    // Delay so it doesn't fight first paint / auth
+    setTimeout(function () { showBanner('android'); }, 2500);
+  });
+
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null;
+    hideBanner(true);
+    if (typeof showToast === 'function') showToast('MistyNote installed');
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var installBtn = document.getElementById('a2hs-install-btn');
+    var dismissBtn = document.getElementById('a2hs-dismiss-btn');
+    if (installBtn) {
+      installBtn.addEventListener('click', async function () {
+        if (!deferredPrompt) {
+          // Fallback: show iOS-style hint if no native prompt
+          showBanner(isIOS() ? 'ios' : 'android');
+          if (!isIOS() && typeof showToast === 'function') {
+            showToast('Use browser menu → Install app');
+          }
+          return;
+        }
+        deferredPrompt.prompt();
+        try {
+          var choice = await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          if (choice && choice.outcome === 'accepted') hideBanner(true);
+          else hideBanner(false);
+        } catch (e) {
+          deferredPrompt = null;
+        }
+      });
+    }
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', function () { hideBanner(true); });
+    }
+
+    // iOS never fires beforeinstallprompt — soft prompt after login-ish delay
+    if (isIOS() && !isStandalone()) {
+      setTimeout(function () { showBanner('ios'); }, 4000);
+    }
+  });
+
+  // Expose manual open for settings if needed
+  window.showAddToHomePrompt = function () {
+    if (isStandalone()) {
+      if (typeof showToast === 'function') showToast('Already installed');
+      return;
+    }
+    showBanner(isIOS() ? 'ios' : (deferredPrompt ? 'android' : 'android'));
+  };
+})();
+
